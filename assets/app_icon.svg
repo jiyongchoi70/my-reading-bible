@@ -1,0 +1,40 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mainGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#7C3AED;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#5B21B6;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- 배경 -->
+  <rect width="1024" height="1024" rx="240" fill="url(#mainGradient)"/>
+  
+  <!-- 원형 테두리 -->
+  <circle cx="512" cy="512" r="380" fill="none" stroke="#FFFFFF" stroke-width="8" opacity="0.3"/>
+  
+  <!-- 성경책 표현 -->
+  <!-- 왼쪽 페이지 -->
+  <path d="M 392 412 L 472 412 L 472 612 L 392 612 Q 377 612 377 597 L 377 427 Q 377 412 392 412" 
+        fill="#F3E8FF" opacity="0.8"/>
+  <!-- 오른쪽 페이지 -->
+  <path d="M 552 412 L 632 412 Q 647 412 647 427 L 647 597 Q 647 612 632 612 L 552 612 L 552 412" 
+        fill="#F3E8FF" opacity="0.6"/>
+  
+  <!-- 365 와 성경 텍스트 -->
+  <g font-family="'Malgun Gothic', '맑은 고딕', Arial, sans-serif" font-weight="bold" fill="#FFFFFF">
+    <!-- "365" (위쪽) - 2배 -->
+    <text x="512" y="260" font-size="240" text-anchor="middle" font-weight="900" letter-spacing="16">365</text>
+    
+    <!-- "Bible" (아래쪽) - 2배 -->
+    <text x="512" y="900" font-size="220" text-anchor="middle" font-weight="bold">Bible</text>
+  </g>
+  
+  <!-- 장식 라인 -->
+  <line x1="300" y1="950" x2="724" y2="950" stroke="#FFFFFF" stroke-width="6" opacity="0.4" stroke-linecap="round"/>
+  
+  <!-- 중앙 십자가 (맨 앞으로 표시되도록 마지막에 배치) -->
+  <!-- 십자가 수직선 -->
+  <rect x="492" y="422" width="40" height="180" fill="#DC2626" rx="10"/>
+  <!-- 십자가 수평선 -->
+  <rect x="442" y="472" width="140" height="40" fill="#DC2626" rx="10"/>
+</svg>

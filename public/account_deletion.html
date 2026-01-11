@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>계정 삭제 요청 - 365일 읽기 플랜(공동체 성경읽기)</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #673AB7;
+            border-bottom: 3px solid #673AB7;
+            padding-bottom: 10px;
+            margin-bottom: 30px;
+        }
+        h2 {
+            color: #673AB7;
+            margin-top: 30px;
+            margin-bottom: 15px;
+        }
+        h3 {
+            color: #555;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+        .app-name {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #673AB7;
+            margin-bottom: 20px;
+        }
+        .steps {
+            background-color: #f9f9f9;
+            padding: 20px;
+            border-left: 4px solid #673AB7;
+            margin: 20px 0;
+        }
+        .steps ol {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        .steps li {
+            margin: 10px 0;
+        }
+        .contact-info {
+            background-color: #e3f2fd;
+            padding: 20px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .contact-info strong {
+            color: #1976d2;
+        }
+        ul {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        li {
+            margin: 8px 0;
+        }
+        .warning {
+            background-color: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        .info {
+            background-color: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        .footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+            color: #666;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="app-name">365일 읽기 플랜(공동체 성경읽기)</div>
+        <h1>계정 삭제 요청</h1>
+        
+        <div class="info">
+            <strong>중요:</strong> 계정 삭제는 영구적이며 되돌릴 수 없습니다. 계정을 삭제하기 전에 모든 데이터가 삭제된다는 점을 확인해 주세요.
+        </div>
+
+        <h2>계정 삭제 방법</h2>
+        <p>365일 읽기 플랜(공동체 성경읽기) 앱에서 계정을 삭제하려면 다음 단계를 따라주세요:</p>
+        
+        <div class="steps">
+            <ol>
+                <li><strong>앱 내에서 로그인</strong>: 계정 삭제를 요청할 계정으로 앱에 로그인합니다.</li>
+                <li><strong>이메일 발송</strong>: 아래 연락처로 계정 삭제 요청 이메일을 보내주세요.
+                    <ul>
+                        <li>이메일 제목: "계정 삭제 요청"</li>
+                        <li>본문에 포함할 정보:
+                            <ul>
+                                <li>등록된 이메일 주소</li>
+                                <li>사용자 이름 (Display Name)</li>
+                                <li>계정 삭제 요청 사유 (선택사항)</li>
+                            </ul>
+                        </li>
+                    </ul>
+                </li>
+                <li><strong>확인 및 처리</strong>: 요청을 받은 후 7일 이내에 계정 삭제를 처리합니다.</li>
+                <li><strong>삭제 완료 확인</strong>: 계정 삭제가 완료되면 이메일로 확인 메시지를 보내드립니다.</li>
+            </ol>
+        </div>
+
+        <div class="contact-info">
+            <h3>계정 삭제 요청 연락처</h3>
+            <p><strong>이메일:</strong> [연락처 이메일 주소를 입력하세요]</p>
+            <p><strong>처리 기간:</strong> 요청 접수 후 7일 이내</p>
+        </div>
+
+        <h2>삭제되는 데이터</h2>
+        <p>계정 삭제 시 다음 데이터가 영구적으로 삭제됩니다:</p>
+        <ul>
+            <li><strong>계정 정보</strong>
+                <ul>
+                    <li>이메일 주소</li>
+                    <li>사용자 고유 식별자 (UID)</li>
+                    <li>사용자 이름 (Display Name)</li>
+                </ul>
+            </li>
+            <li><strong>앱 사용 데이터</strong>
+                <ul>
+                    <li>성경 읽기 진행 상황</li>
+                    <li>읽기 이력</li>
+                    <li>완독 횟수</li>
+                    <li>알림 설정</li>
+                    <li>FCM 토큰 (푸시 알림용 기기 식별자)</li>
+                </ul>
+            </li>
+            <li><strong>Firestore 데이터</strong>
+                <ul>
+                    <li>users 컬렉션의 사용자 데이터</li>
+                    <li>user_notifications 컬렉션의 알림 설정</li>
+                    <li>bible_reading 컬렉션의 읽기 이력</li>
+                    <li>bible_start 컬렉션의 시작일 설정</li>
+                </ul>
+            </li>
+        </ul>
+
+        <h2>보관되는 데이터</h2>
+        <p>법령에 따라 다음 데이터는 일정 기간 보관 후 삭제됩니다:</p>
+        <ul>
+            <li><strong>계약 또는 청약철회 등에 관한 기록</strong>: 5년간 보관</li>
+            <li><strong>대금결제 및 재화 등의 공급에 관한 기록</strong>: 5년간 보관</li>
+            <li><strong>소비자의 불만 또는 분쟁처리에 관한 기록</strong>: 3년간 보관</li>
+        </ul>
+        <p class="warning">
+            <strong>참고:</strong> 위 법적 보관 기간이 지난 후에는 해당 데이터도 자동으로 삭제됩니다.
+        </p>
+
+        <h2>계정 삭제 후 주의사항</h2>
+        <ul>
+            <li>계정 삭제 후에는 모든 데이터를 복구할 수 없습니다.</li>
+            <li>동일한 이메일 주소로 재가입이 가능하지만, 이전 데이터는 복구되지 않습니다.</li>
+            <li>앱을 삭제하기 전에 계정 삭제를 먼저 진행하는 것을 권장합니다.</li>
+        </ul>
+
+        <h2>문의사항</h2>
+        <p>계정 삭제와 관련하여 궁금한 사항이 있으시면 아래로 연락해 주시기 바랍니다.</p>
+        <div class="contact-info">
+            <p><strong>이메일:</strong> [연락처 이메일 주소를 입력하세요]</p>
+            <p><strong>앱 내 문의:</strong> 설정 > 프로필 > 문의하기</p>
+        </div>
+
+        <div class="footer">
+            <p><strong>최종 수정일:</strong> 2024년 1월 6일</p>
+            <p><a href="privacy_policy.html">개인정보 처리방침 보기</a></p>
+        </div>
+    </div>
+</body>
+</html>
+
