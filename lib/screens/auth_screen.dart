@@ -17,7 +17,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _confirmPasswordController = TextEditingController();
   final _authService = AuthService();
   final _firestoreService = FirestoreService();
-  
+
   bool _isLogin = true; // true: 로그인, false: 회원가입
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -89,7 +89,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           if (email.isEmpty || !email.contains('@')) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('유효한 이메일 주소를 입력해주세요.'),
+                                content: Text(
+                                  '유효한 이메일 주소를 입력해주세요.',
+                                  style: TextStyle(color: Colors.white),
+                                ),
                                 backgroundColor: Colors.red,
                               ),
                             );
@@ -101,16 +104,19 @@ class _AuthScreenState extends State<AuthScreen> {
                           });
 
                           try {
-                            await _authService.sendPasswordResetEmail(email: email);
+                            await _authService.sendPasswordResetEmail(
+                              email: email,
+                            );
                             if (context.mounted) {
                               Navigator.of(context).pop();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
                                     '비밀번호 재설정 이메일을 전송했습니다.\n이메일을 확인해주세요.',
+                                    style: TextStyle(color: Colors.white),
                                   ),
                                   backgroundColor: Colors.green,
-                                  duration: Duration(seconds: 4),
+                                  duration: const Duration(seconds: 2),
                                 ),
                               );
                             }
@@ -121,13 +127,16 @@ class _AuthScreenState extends State<AuthScreen> {
                             if (context.mounted) {
                               String errorMessage = '이메일 전송 중 오류가 발생했습니다.';
                               if (e is Exception) {
-                                errorMessage = e.toString().replaceFirst('Exception: ', '');
+                                errorMessage = e.toString().replaceFirst(
+                                  'Exception: ',
+                                  '',
+                                );
                               }
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(errorMessage),
                                   backgroundColor: Colors.red,
-                                  duration: const Duration(seconds: 4),
+                                  duration: const Duration(seconds: 3),
                                 ),
                               );
                             }
@@ -143,7 +152,9 @@ class _AuthScreenState extends State<AuthScreen> {
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
                           ),
                         )
                       : const Text('전송'),
@@ -170,41 +181,51 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final email = _emailController.text.trim();
       final password = _passwordController.text;
-      
+
       if (_isLogin) {
         // 로그인
         final userCredential = await _authService.signInWithEmailAndPassword(
           email: email,
           password: password,
         );
-        
+
         // 사용자 정보 reload (StreamBuilder가 감지하도록)
         if (userCredential.user != null) {
           await userCredential.user!.reload();
-          
+
           // bible_start 확인
           final userId = userCredential.user!.uid;
-          final exists = await _firestoreService.checkBibleStartExists(userId: userId);
-          
+          final exists = await _firestoreService.checkBibleStartExists(
+            userId: userId,
+          );
+          // 캐시에 저장 (이미 checkBibleStartExists에서 저장되지만 명시적으로 확인)
+          final cachedBibleStartValue = FirestoreService.bibleStartCache;
+
           // authStateChanges 스트림이 업데이트되도록 약간의 지연
           await Future.delayed(const Duration(milliseconds: 300));
-          
+
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('로그인 성공! 홈 화면으로 이동합니다.'),
+                content: Text(
+                  '로그인 성공! 홈 화면으로 이동합니다.',
+                  style: TextStyle(color: Colors.white),
+                ),
                 backgroundColor: Colors.green,
-                duration: Duration(seconds: 1),
+                duration: const Duration(seconds: 1),
               ),
             );
-            
+
             // bible_start 결과에 따라 화면 이동
-            final initialIndex = exists ? 0 : 1; // 존재하면 메인(0), 없으면 설정(1)
-            
+            final initialIndex = exists
+                ? 0
+                : 2; // 존재하면 메인(0), 없으면 설정(2), 참고 성경방(1) 사용되지 않음
+
             // Navigator를 사용하여 MainNavigationScreen으로 이동
             Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
               MaterialPageRoute(
-                builder: (context) => MainNavigationScreen(initialIndex: initialIndex),
+                builder: (context) =>
+                    MainNavigationScreen(initialIndex: initialIndex),
               ),
               (route) => false,
             );
@@ -219,33 +240,33 @@ class _AuthScreenState extends State<AuthScreen> {
           email: email,
           password: password,
         );
-        
+
         // 사용자 정보 확인 및 reload
         if (userCredential.user != null) {
           // 추가 reload (StreamBuilder가 감지하도록)
           await userCredential.user!.reload();
-          
-          // bible_start 확인
-          final userId = userCredential.user!.uid;
-          final exists = await _firestoreService.checkBibleStartExists(userId: userId);
-          
+
           if (mounted) {
             // 회원가입 성공 메시지 표시
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text('회원가입이 완료되었습니다! 홈 화면으로 이동합니다.'),
                 backgroundColor: Colors.green,
-                duration: Duration(seconds: 1),
+                duration: const Duration(seconds: 1),
               ),
             );
-            
-            // bible_start 결과에 따라 화면 이동
-            final initialIndex = exists ? 0 : 1; // 존재하면 메인(0), 없으면 설정(1)
-            
+
+            // 회원가입 후 항상 홈 화면으로 이동
+            final initialIndex = 2; // 설정 화면(2)
+
+            // 전역 캐시 업데이트 'N'으로 설정하여 성경시작일을 등록(수정)할 수 있도록 함
+            FirestoreService.setBibleStartCache('N');
+
             // Navigator를 사용하여 MainNavigationScreen으로 이동
             Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
               MaterialPageRoute(
-                builder: (context) => MainNavigationScreen(initialIndex: initialIndex),
+                builder: (context) =>
+                    MainNavigationScreen(initialIndex: initialIndex),
               ),
               (route) => false,
             );
@@ -265,9 +286,12 @@ class _AuthScreenState extends State<AuthScreen> {
         }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(errorMessage),
+            content: Text(
+              errorMessage,
+              style: const TextStyle(color: Colors.white),
+            ),
             backgroundColor: Colors.red,
-            duration: const Duration(seconds: 4),
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -306,12 +330,12 @@ class _AuthScreenState extends State<AuthScreen> {
                     '성경 읽기',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.deepPurple,
-                        ),
+                      fontWeight: FontWeight.bold,
+                      color: Colors.deepPurple,
+                    ),
                   ),
                   const SizedBox(height: 48),
-                  
+
                   // 이메일 입력
                   TextFormField(
                     controller: _emailController,
@@ -332,7 +356,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // 비밀번호 입력
                   TextFormField(
                     controller: _passwordController,
@@ -342,7 +366,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       prefixIcon: const Icon(Icons.lock),
                       suffixIcon: IconButton(
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                          _obscurePassword
+                              ? Icons.visibility
+                              : Icons.visibility_off,
                         ),
                         onPressed: () {
                           setState(() {
@@ -363,7 +389,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // 비밀번호 확인 (회원가입 시에만)
                   if (!_isLogin) ...[
                     TextFormField(
@@ -374,11 +400,14 @@ class _AuthScreenState extends State<AuthScreen> {
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            _obscureConfirmPassword ? Icons.visibility : Icons.visibility_off,
+                            _obscureConfirmPassword
+                                ? Icons.visibility
+                                : Icons.visibility_off,
                           ),
                           onPressed: () {
                             setState(() {
-                              _obscureConfirmPassword = !_obscureConfirmPassword;
+                              _obscureConfirmPassword =
+                                  !_obscureConfirmPassword;
                             });
                           },
                         ),
@@ -396,7 +425,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  
+
                   // 제출 버튼
                   ElevatedButton(
                     onPressed: _isLoading ? null : _handleSubmit,
@@ -411,7 +440,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             width: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           )
                         : Text(
@@ -420,7 +451,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // 비밀번호 찾기 (로그인 화면에서만 표시)
                   if (_isLogin)
                     TextButton(
@@ -430,7 +461,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: TextStyle(fontSize: 14),
                       ),
                     ),
-                  
+
                   // 로그인/회원가입 전환
                   TextButton(
                     onPressed: _isLoading
@@ -442,9 +473,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             });
                           },
                     child: Text(
-                      _isLogin
-                          ? '계정이 없으신가요? 회원가입'
-                          : '이미 계정이 있으신가요? 로그인',
+                      _isLogin ? '계정이 없으신가요? 회원가입' : '이미 계정이 있으신가요? 로그인',
                     ),
                   ),
                 ],
@@ -456,4 +485,3 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 }
-

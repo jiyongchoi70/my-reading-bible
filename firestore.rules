@@ -1,10 +1,184 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 모든 사용자가 자신의 데이터만 읽고 쓸 수 있도록 설정
+    
+    // Helper 함수: 인증된 사용자인지 확인
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper 함수: 현재 사용자의 UID
+    function getUserId() {
+      return request.auth.uid;
+    }
+    
+    // Helper 함수: 자신의 데이터인지 확인
+    function isOwner(userId) {
+      return isAuthenticated() && getUserId() == userId;
+    }
+    
+    // Helper 함수: 문서의 user_id 필드가 현재 사용자와 일치하는지 확인
+    function isDocumentOwner() {
+      return isAuthenticated() && 
+             resource.data.user_id == getUserId();
+    }
+    
+    // Helper 함수: 요청 데이터의 user_id가 현재 사용자와 일치하는지 확인
+    function isRequestOwner() {
+      return isAuthenticated() && 
+             request.resource.data.user_id == getUserId();
+    }
+
+    // ============================================
+    // 공개 읽기 전용 컬렉션
+    // ============================================
+    
+    // bible_type: 성경 종류 (모든 인증된 사용자 읽기 가능, 쓰기는 관리자만)
+    match /bible_type/{document} {
+      allow read: if isAuthenticated();
+      allow write: if false; // 클라이언트에서 직접 쓰기 불가 (관리자만 Firebase Console에서)
+    }
+    
+    // bible_url: 성경 URL (모든 인증된 사용자 읽기 가능, 쓰기는 관리자만)
+    match /bible_url/{document} {
+      allow read: if isAuthenticated();
+      allow write: if false; // 클라이언트에서 직접 쓰기 불가 (관리자만 Firebase Console에서)
+    }
+
+    // ============================================
+    // 사용자별 개인 데이터
+    // ============================================
+    
+    // users: 사용자 정보
+    // - 읽기: 로그인한 사용자는 모든 사용자 프로필을 읽을 수 있음 (방원 이름 표시용)
+    // - 쓰기: 각 사용자는 자신의 문서만 생성/수정/삭제 가능
+    //   (문서 ID = Firebase Auth UID)
+    match /users/{userId} {
+      // 누구의 프로필이든, 로그인된 사용자라면 읽기 허용
+      allow read: if isAuthenticated();
+      // 생성/수정/삭제는 자신의 UID에 해당하는 문서만 허용
+      allow create, update, delete: if isOwner(userId);
+    }
+    
+    // bible_start: 성경 읽기 시작일 (자신의 문서만 읽기/쓰기)
+    match /bible_start/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isRequestOwner();
+    }
+    
+    // bible_reading: 성경 읽기 기록 (자신의 문서만 읽기/쓰기)
+    match /bible_reading/{readingId} {
+      allow read: if isAuthenticated() && resource.data.user_id == getUserId();
+      allow create: if isAuthenticated() && isRequestOwner();
+      allow update: if isAuthenticated() && 
+                    resource.data.user_id == getUserId() &&
+                    isRequestOwner();
+      allow delete: if isAuthenticated() && 
+                    resource.data.user_id == getUserId();
+    }
+    
+    // bible_history: 성경 읽기 이력 (자신의 문서만 읽기/쓰기)
+    match /bible_history/{historyId} {
+      allow read: if isAuthenticated() && resource.data.user_id == getUserId();
+      allow create: if isAuthenticated() && isRequestOwner();
+      allow update, delete: if isAuthenticated() && 
+                            resource.data.user_id == getUserId() &&
+                            isRequestOwner();
+    }
+    
+    // bible_meditation: 한줄묵상 (자신의 문서만 읽기/쓰기)
+    // 문서 ID 형식: ${userId}_${bibleYmd}
+    match /bible_meditation/{meditationId} {
+      allow read: if isAuthenticated() && resource.data.user_id == getUserId();
+      allow create: if isAuthenticated() && isRequestOwner();
+      allow update, delete: if isAuthenticated() && 
+                            resource.data.user_id == getUserId() &&
+                            isRequestOwner();
+    }
+    
+    // user_notifications: 알림 설정 (자신의 문서만 읽기/쓰기)
+    match /user_notifications/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId) && isRequestOwner();
+    }
+
+    // ============================================
+    // 방/팀 관련 데이터
+    // ============================================
+    
+    // bible_room: 성경방 정보
+    match /bible_room/{roomId} {
+      // 방 정보 읽기: 인증된 사용자 모두 가능 (방 목록 조회용)
+      allow read: if isAuthenticated();
+      
+      // 방 생성: 인증된 사용자만 가능 (user_id가 자신의 UID)
+      allow create: if isAuthenticated() && 
+                    request.resource.data.user_id == getUserId();
+      
+      // 방 수정/삭제: 방장만 가능 (user_id가 자신의 UID)
+      allow update, delete: if isAuthenticated() && 
+                            resource.data.user_id == getUserId();
+    }
+    
+    // bible_user: 방원 정보
+    match /bible_user/{bibleUserId} {
+      // 읽기: 인증된 사용자는 자신이 속한 방의 정보 읽기 가능
+      // (room_id나 team_id로 필터링하므로 모든 활성 사용자 읽기 허용)
+      allow read: if isAuthenticated();
+      
+      // 생성: 자신의 정보만 추가 가능
+      allow create: if isAuthenticated() && isRequestOwner();
+      
+      // 수정: 자신의 정보이거나, 방장이 방원의 manager_yn을 변경하는 경우
+      allow update: if isAuthenticated() && (
+        // 자신의 정보 수정
+        resource.data.user_id == getUserId() ||
+        // 방장이 같은 방의 방원의 manager_yn을 변경하는 경우
+        // (room_id 또는 team_id를 사용하여 방 정보 확인)
+        ((resource.data.room_id != null && 
+          exists(/databases/$(database)/documents/bible_room/$(resource.data.room_id)) &&
+          get(/databases/$(database)/documents/bible_room/$(resource.data.room_id)).data.user_id == getUserId() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['manager_yn', 'role', 'updatedAt'])) ||
+         (resource.data.team_id != null && 
+          resource.data.room_id == null &&
+          exists(/databases/$(database)/documents/bible_room/$(resource.data.team_id)) &&
+          get(/databases/$(database)/documents/bible_room/$(resource.data.team_id)).data.user_id == getUserId() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['manager_yn', 'role', 'updatedAt'])))
+      );
+      
+      // 삭제: 자신의 정보이거나, 방장이 같은 방의 방원을 내보내는 경우
+      allow delete: if isAuthenticated() && (
+        // 자신의 정보 삭제
+        resource.data.user_id == getUserId() ||
+        // 방장이 같은 방의 방원을 삭제하는 경우
+        // room_id를 사용하여 방 정보 확인 (room_id가 없으면 team_id 사용)
+        ((resource.data.room_id != null && 
+          exists(/databases/$(database)/documents/bible_room/$(resource.data.room_id)) &&
+          get(/databases/$(database)/documents/bible_room/$(resource.data.room_id)).data.user_id == getUserId() &&
+          resource.data.user_id != getUserId()) ||
+         (resource.data.team_id != null && 
+          resource.data.room_id == null &&
+          exists(/databases/$(database)/documents/bible_room/$(resource.data.team_id)) &&
+          get(/databases/$(database)/documents/bible_room/$(resource.data.team_id)).data.user_id == getUserId() &&
+          resource.data.user_id != getUserId()))
+      );
+    }
+
+    // ============================================
+    // 전역 설정
+    // ============================================
+    
+    // settings: 전역 설정 (읽기만 가능)
+    match /settings/{document} {
+      allow read: if isAuthenticated();
+      allow write: if false; // 클라이언트에서 직접 쓰기 불가
+    }
+    
+    // ============================================
+    // 기본 규칙: 위에 매칭되지 않는 모든 문서는 거부
+    // ============================================
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }
-

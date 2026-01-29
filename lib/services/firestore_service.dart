@@ -6,6 +6,28 @@ import 'package:intl/intl.dart';
 
 class FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static String? _bibleStartCache; // 'Y' 또는 'N'으로 저장
+  static int? _totalDays; // bible_type의 total_days 저장
+
+  static String? get bibleStartCache => _bibleStartCache;
+
+  static void setBibleStartCache(String? value) {
+    _bibleStartCache = value;
+  }
+
+  static void clearBibleStartCache() {
+    _bibleStartCache = null;
+  }
+
+  static int? get totalDays => _totalDays;
+
+  static void setTotalDays(int? value) {
+    _totalDays = value;
+  }
+
+  static void clearTotalDays() {
+    _totalDays = null;
+  }
 
   // 설정 저장
   Future<void> saveSettings({
@@ -44,22 +66,27 @@ class FirestoreService {
     }
   }
 
-  // 성경 종류 저장
-  Future<void> saveBibleType({
-    required String typeId,
-    required String title,
-    String remark = '',
-  }) async {
+  // bible_type 컬렉션에서 TYPE_ID로 단일 문서 조회
+  Future<List<Map<String, dynamic>>> getBibleTypeByTypeId(String typeId) async {
     try {
-      await _firestore.collection('bible_type').doc(typeId).set({
-        'TYPE_ID': typeId,
-        'TITLE': title,
-        'REMARK': remark,
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      final snapshot = await _firestore
+          .collection('bible_type')
+          .where('TYPE_ID', isEqualTo: typeId)
+          .limit(1)
+          .get()
+          .timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {
+              throw TimeoutException('getBibleTypeByTypeId 시간 초과');
+            },
+          );
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return data;
+      }).toList();
     } catch (e) {
-      rethrow;
+      return [];
     }
   }
 
@@ -101,7 +128,8 @@ class FirestoreService {
               },
             );
       } catch (e) {
-        // orderBy 없이도 실패하면 빈 배열 반환
+        // orderBy 없이도 실패하면 에러 로깅 후 빈 배열 반환
+        print('getBibleTypesList 에러: $e');
         return [];
       }
 
@@ -122,40 +150,6 @@ class FirestoreService {
       return [];
     }
   }
-
-  // 초기 성경 종류 데이터 등록 (주석 처리)
-  // Future<void> initializeBibleTypes() async {
-  //   try {
-  //     // 각 type_id별로 개별 확인 및 등록
-  //     final type10Doc = await _firestore
-  //         .collection('bible_type')
-  //         .doc('10')
-  //         .get();
-  //
-  //     if (!type10Doc.exists) {
-  //       await saveBibleType(
-  //         typeId: '10',
-  //         title: '1년 1독 어성경',
-  //         remark: '',
-  //       );
-  //     }
-  //
-  //     final type20Doc = await _firestore
-  //         .collection('bible_type')
-  //         .doc('20')
-  //         .get();
-  //
-  //     if (!type20Doc.exists) {
-  //       await saveBibleType(
-  //         typeId: '20',
-  //         title: '구약신약 순서읽기-개역개정(삽화)',
-  //         remark: '',
-  //       );
-  //     }
-  //   } catch (e) {
-  //     rethrow;
-  //   }
-  // }
 
   // 성경 읽기 시작일 저장
   Future<void> saveBibleStart({
@@ -243,6 +237,10 @@ class FirestoreService {
               throw TimeoutException('bible_start 확인 시간 초과');
             },
           );
+
+      // 캐시 업데이트
+      final exists = doc.exists;
+      _bibleStartCache = exists ? 'Y' : 'N';
 
       // 문서가 존재하면 true 반환 (문서 ID가 userId와 일치하면 해당 사용자의 데이터)
       if (doc.exists) {
@@ -1008,6 +1006,9 @@ class FirestoreService {
 
       // +1 증가
       await doc.reference.update({'complete_reading': currentCount + 1});
+
+      // 1독을 한후에 전역변수 'N'으로 설정하여  설정화면에서 성경시작일을 등록(수정)할 수 있도록 함
+      FirestoreService.setBibleStartCache('N');
     } catch (e) {
       rethrow;
     }
@@ -1090,7 +1091,7 @@ class FirestoreService {
         'user_id': userId,
         'hour': hour,
         'minute': minute,
-        'enabled': true,
+        'enabled': true, // 알림 활성화
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -1145,6 +1146,615 @@ class FirestoreService {
 
       if (doc.exists) {
         return doc.data();
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<void> saveBibleUser({
+    required String userId,
+    required String teamId,
+    required String role,
+  }) async {
+    try {
+      await _firestore.collection('bible_user').add({
+        'user_id': userId,
+        'team_id': teamId,
+        'role': role,
+        'join_date': FieldValue.serverTimestamp(),
+        'status': 'active',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getBibleUserByUserId({
+    required String userId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_user')
+          .where('user_id', isEqualTo: userId)
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      return querySnapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getBibleUserByTeamId({
+    required String teamId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_user')
+          .where('team_id', isEqualTo: teamId)
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      return querySnapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  Future<void> updateBibleUserStatus({
+    required String bibleUserId,
+    required String status,
+  }) async {
+    try {
+      await _firestore.collection('bible_user').doc(bibleUserId).update({
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> updateBibleUserManager({
+    required String bibleUserId,
+    required String managerYn,
+  }) async {
+    try {
+      await _firestore.collection('bible_user').doc(bibleUserId).update({
+        'manager_yn': managerYn,
+        'role': managerYn == 'Y' ? 'leader' : 'member',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<bool> checkRoomNameExists({required String roomName}) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_room')
+          .where('room_name', isEqualTo: roomName)
+          .limit(1)
+          .get();
+
+      return querySnapshot.docs.isNotEmpty;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<String> saveBibleRoom({
+    required String roomName,
+    required String userId,
+    required String typeId,
+  }) async {
+    try {
+      final docRef = await _firestore.collection('bible_room').add({
+        'room_name': roomName,
+        'user_id': userId,
+        'type_id': typeId,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      return docRef.id;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<String?> getBibleRoomIdByRoomName({required String roomName}) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_room')
+          .where('room_name', isEqualTo: roomName)
+          .limit(1)
+          .get();
+
+      if (querySnapshot.docs.isNotEmpty) {
+        return querySnapshot.docs.first.id;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> getBibleRoomById({
+    required String roomId,
+  }) async {
+    try {
+      final doc = await _firestore.collection('bible_room').doc(roomId).get();
+
+      if (doc.exists) {
+        return {'id': doc.id, ...doc.data()!};
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<void> saveBibleUserAsLeader({
+    required String roomId,
+    required String userId,
+    required String typeId,
+  }) async {
+    try {
+      await _firestore.collection('bible_user').add({
+        'room_id': roomId,
+        'team_id': roomId,
+        'user_id': userId,
+        'manager_yn': 'Y',
+        'type_id': typeId,
+        'role': 'leader',
+        'status': 'active',
+        'join_date': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> saveBibleUserAsMember({
+    required String roomId,
+    required String userId,
+    required String typeId,
+  }) async {
+    try {
+      await _firestore.collection('bible_user').add({
+        'room_id': roomId,
+        'team_id': roomId,
+        'user_id': userId,
+        'manager_yn': 'N',
+        'type_id': typeId,
+        'role': 'member',
+        'status': 'active',
+        'join_date': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getBibleUserByRoomId({
+    required String roomId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_user')
+          .where('room_id', isEqualTo: roomId)
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      return querySnapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>?> getUserById({required String userId}) async {
+    try {
+      final doc = await _firestore.collection('users').doc(userId).get();
+
+      if (doc.exists) {
+        return {'id': doc.id, ...doc.data()!};
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<Map<String, Map<String, dynamic>>> getUsersByIds({
+    required List<String> userIds,
+  }) async {
+    try {
+      final Map<String, Map<String, dynamic>> usersMap = {};
+      const int batchSize = 10;
+
+      for (int i = 0; i < userIds.length; i += batchSize) {
+        final batch = userIds.skip(i).take(batchSize).toList();
+        final futures = batch.map((userId) async {
+          try {
+            final doc = await _firestore.collection('users').doc(userId).get();
+            if (doc.exists) {
+              return {'id': doc.id, ...doc.data()!};
+            }
+            return null;
+          } catch (e) {
+            return null;
+          }
+        });
+
+        final results = await Future.wait(futures);
+        for (int j = 0; j < batch.length; j++) {
+          final user = results[j];
+          if (user != null) {
+            usersMap[batch[j]] = user as Map<String, dynamic>;
+          }
+        }
+      }
+
+      return usersMap;
+    } catch (e) {
+      return {};
+    }
+  }
+
+  Future<Map<String, Map<String, dynamic>>> getBibleReadingByDateBatch({
+    required List<String> userIds,
+    required String bibleYmd,
+  }) async {
+    try {
+      final Map<String, Map<String, dynamic>> readingMap = {};
+      const int batchSize = 10;
+
+      for (int i = 0; i < userIds.length; i += batchSize) {
+        final batch = userIds.skip(i).take(batchSize).toList();
+        final futures = batch.map((userId) async {
+          try {
+            final readingDocs = await _firestore
+                .collection('bible_reading')
+                .where('user_id', isEqualTo: userId)
+                .where('bible_ymd', isEqualTo: bibleYmd)
+                .limit(1)
+                .get();
+
+            if (readingDocs.docs.isEmpty) {
+              return null;
+            }
+
+            final readingData = readingDocs.docs.first.data();
+            final bibleId = readingData['bible_id']?.toString() ?? '';
+
+            if (bibleId.isEmpty) {
+              return null;
+            }
+
+            try {
+              final urlDoc = await _firestore
+                  .collection('bible_url')
+                  .doc(bibleId)
+                  .get();
+
+              if (!urlDoc.exists) {
+                final urlDocs = await _firestore
+                    .collection('bible_url')
+                    .where('bible_id', isEqualTo: bibleId)
+                    .limit(1)
+                    .get();
+
+                if (urlDocs.docs.isEmpty) {
+                  final urlDocs2 = await _firestore
+                      .collection('bible_url')
+                      .where('BIBLE_ID', isEqualTo: bibleId)
+                      .limit(1)
+                      .get();
+
+                  if (urlDocs2.docs.isEmpty) {
+                    return null;
+                  }
+                  return {
+                    ...readingData,
+                    'url': urlDocs2.docs.first.data()['url'],
+                  };
+                }
+                return {
+                  ...readingData,
+                  'url': urlDocs.docs.first.data()['url'],
+                };
+              }
+
+              return {...readingData, 'url': urlDoc.data()?['url']};
+            } catch (e) {
+              return readingData;
+            }
+          } catch (e) {
+            return null;
+          }
+        });
+
+        final results = await Future.wait(futures);
+        for (int j = 0; j < batch.length; j++) {
+          final reading = results[j];
+          if (reading != null) {
+            readingMap[batch[j]] = reading as Map<String, dynamic>;
+          }
+        }
+      }
+
+      return readingMap;
+    } catch (e) {
+      return {};
+    }
+  }
+
+  Future<Map<String, int>> getCompleteReadingCountBatch({
+    required List<String> userIds,
+  }) async {
+    try {
+      final Map<String, int> countMap = {};
+
+      final readingDocs = await _firestore
+          .collection('bible_reading')
+          .where(
+            'user_id',
+            whereIn: userIds.length > 10 ? userIds.take(10).toList() : userIds,
+          )
+          .where('complete_yn', isEqualTo: 'Y')
+          .get();
+
+      final Map<String, int> tempCountMap = {};
+      for (var doc in readingDocs.docs) {
+        final userId = doc.data()['user_id']?.toString() ?? '';
+        if (userId.isNotEmpty) {
+          tempCountMap[userId] = (tempCountMap[userId] ?? 0) + 1;
+        }
+      }
+
+      if (userIds.length > 10) {
+        for (int i = 10; i < userIds.length; i += 10) {
+          final batch = userIds.skip(i).take(10).toList();
+          final batchDocs = await _firestore
+              .collection('bible_reading')
+              .where('user_id', whereIn: batch)
+              .where('complete_yn', isEqualTo: 'Y')
+              .get();
+
+          for (var doc in batchDocs.docs) {
+            final userId = doc.data()['user_id']?.toString() ?? '';
+            if (userId.isNotEmpty) {
+              tempCountMap[userId] = (tempCountMap[userId] ?? 0) + 1;
+            }
+          }
+        }
+      }
+
+      for (var userId in userIds) {
+        countMap[userId] = tempCountMap[userId] ?? 0;
+      }
+
+      return countMap;
+    } catch (e) {
+      final Map<String, int> defaultMap = {};
+      for (var userId in userIds) {
+        defaultMap[userId] = 0;
+      }
+      return defaultMap;
+    }
+  }
+
+  Future<void> updateBibleRoomName({
+    required String roomId,
+    required String roomName,
+  }) async {
+    try {
+      await _firestore.collection('bible_room').doc(roomId).update({
+        'room_name': roomName,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> updateBibleRoomUserId({
+    required String oldUserId,
+    required String newUserId,
+    required String typeId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_room')
+          .where('user_id', isEqualTo: oldUserId)
+          .where('type_id', isEqualTo: typeId)
+          .get();
+
+      final batch = _firestore.batch();
+      for (var doc in querySnapshot.docs) {
+        batch.update(doc.reference, {
+          'user_id': newUserId,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> deleteBibleUser({required String userId}) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_user')
+          .where('user_id', isEqualTo: userId)
+          .get();
+
+      final batch = _firestore.batch();
+      for (var doc in querySnapshot.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<int> countBibleUsersByTypeIdExcludingUser({
+    required String roomId,
+    required String userId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_user')
+          .where('room_id', isEqualTo: roomId)
+          .get();
+
+      int count = 0;
+      for (var doc in querySnapshot.docs) {
+        final data = doc.data();
+        final bibleUserId = data['user_id']?.toString() ?? '';
+        if (bibleUserId != userId) {
+          count++;
+        }
+      }
+      return count;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  Future<void> deleteBibleUsersByTypeId({
+    required String typeId,
+    required String roomId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_user')
+          .where('type_id', isEqualTo: typeId)
+          .where('room_id', isEqualTo: roomId)
+          .get();
+
+      if (querySnapshot.docs.isEmpty) {
+        return;
+      }
+
+      const int batchLimit = 500;
+      WriteBatch? currentBatch;
+      int batchOperationCount = 0;
+
+      for (var doc in querySnapshot.docs) {
+        if (currentBatch == null || batchOperationCount >= batchLimit) {
+          if (currentBatch != null) {
+            await currentBatch.commit();
+          }
+          currentBatch = _firestore.batch();
+          batchOperationCount = 0;
+        }
+
+        currentBatch.delete(doc.reference);
+        batchOperationCount++;
+      }
+
+      if (currentBatch != null && batchOperationCount > 0) {
+        await currentBatch.commit();
+      }
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> deleteBibleRoomsByTypeId({
+    required String typeId,
+    required String userId,
+  }) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('bible_room')
+          .where('type_id', isEqualTo: typeId)
+          .where('user_id', isEqualTo: userId)
+          .get();
+
+      if (querySnapshot.docs.isEmpty) {
+        return;
+      }
+
+      const int batchLimit = 500;
+      WriteBatch? currentBatch;
+      int batchOperationCount = 0;
+
+      for (var doc in querySnapshot.docs) {
+        if (currentBatch == null || batchOperationCount >= batchLimit) {
+          if (currentBatch != null) {
+            await currentBatch.commit();
+          }
+          currentBatch = _firestore.batch();
+          batchOperationCount = 0;
+        }
+
+        currentBatch.delete(doc.reference);
+        batchOperationCount++;
+      }
+
+      if (currentBatch != null && batchOperationCount > 0) {
+        await currentBatch.commit();
+      }
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // 한줄묵상 저장
+  Future<void> saveMeditation({
+    required String userId,
+    required String bibleYmd,
+    required String meditationText,
+  }) async {
+    try {
+      await _firestore
+          .collection('bible_meditation')
+          .doc('${userId}_$bibleYmd')
+          .set({
+            'user_id': userId,
+            'bible_ymd': bibleYmd,
+            'meditation_text': meditationText,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // 한줄묵상 조회
+  Future<String?> getMeditation({
+    required String userId,
+    required String bibleYmd,
+  }) async {
+    try {
+      final doc = await _firestore
+          .collection('bible_meditation')
+          .doc('${userId}_$bibleYmd')
+          .get();
+
+      if (doc.exists) {
+        final data = doc.data();
+        return data?['meditation_text']?.toString();
       }
       return null;
     } catch (e) {

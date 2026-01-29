@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
 import 'change_password_screen.dart';
 import 'auth_screen.dart';
@@ -14,7 +15,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final _authService = AuthService();
   final _formKey = GlobalKey<FormState>();
   final _displayNameController = TextEditingController();
-  
+
   bool _isEditingName = false;
   bool _isLoading = false;
 
@@ -58,7 +59,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         if (updatedUser != null) {
           await updatedUser.reload();
         }
-        
+
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -82,7 +83,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           SnackBar(
             content: Text(errorMessage),
             backgroundColor: Colors.red,
-            duration: const Duration(seconds: 4),
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -126,10 +127,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('로그아웃 오류: $e'),
-              backgroundColor: Colors.red,
-            ),
+            SnackBar(content: Text('로그아웃 오류: $e'), backgroundColor: Colors.red),
           );
         }
       }
@@ -140,7 +138,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     final currentDisplayName = user?.displayName ?? '사용자';
-    
+
     // 사용자가 없으면 빈 화면 반환
     if (user == null) {
       return Scaffold(
@@ -149,9 +147,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           backgroundColor: Colors.deepPurple,
           foregroundColor: Colors.white,
         ),
-        body: const Center(
-          child: Text('사용자 정보를 불러올 수 없습니다.'),
-        ),
+        body: const Center(child: Text('사용자 정보를 불러올 수 없습니다.')),
       );
     }
 
@@ -181,22 +177,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // 사용자 이름 섹션
               Text(
                 '사용자 이름',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              
+
               if (!_isEditingName) ...[
                 Container(
                   padding: const EdgeInsets.all(16.0),
                   decoration: BoxDecoration(
                     color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: const BorderRadius.all(Radius.circular(8)),
                     border: Border.all(color: Colors.grey.shade300),
                   ),
                   child: Row(
@@ -222,15 +218,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ] else ...[
                 TextFormField(
                   controller: _displayNameController,
+                  maxLength: 7,
+                  maxLengthEnforcement: MaxLengthEnforcement.enforced,
                   decoration: const InputDecoration(
                     labelText: '사용자 이름',
                     prefixIcon: Icon(Icons.person),
                     border: OutlineInputBorder(),
-                    helperText: '표시될 사용자 이름을 입력해주세요.',
+                    helperText: '표시될 사용자 이름을 입력해주세요. (최대 7자)',
+                    counterText: '',
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return '사용자 이름을 입력해주세요.';
+                    }
+                    if (value.trim().length > 7) {
+                      return '사용자 이름은 7자까지 입력 가능합니다.';
                     }
                     if (value.trim() == currentDisplayName) {
                       return '현재 사용자 이름과 동일합니다.';
@@ -249,7 +251,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                 setState(() {
                                   _isEditingName = false;
                                   final user = _authService.currentUser;
-                                  _displayNameController.text = user?.displayName ?? '사용자';
+                                  _displayNameController.text =
+                                      user?.displayName ?? '사용자';
                                 });
                               },
                         child: const Text('취소'),
@@ -269,7 +272,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                 width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
                                 ),
                               )
                             : const Text('변경'),
@@ -278,15 +283,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ],
                 ),
               ],
-              
+
               const SizedBox(height: 16),
-              
+
               // 이메일 표시 (읽기 전용)
               Text(
                 '이메일',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Container(
@@ -303,17 +308,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     Expanded(
                       child: Text(
                         user.email ?? '',
-                        style: const TextStyle(fontSize: 16, color: Colors.grey),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Colors.grey,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              
+
               const SizedBox(height: 32),
               const Divider(),
-              const SizedBox(height: 16),
-              
+              const SizedBox(height: 8),
+
               // 비밀번호 변경 버튼
               ListTile(
                 leading: const Icon(Icons.lock_outline),
@@ -328,9 +336,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   );
                 },
               ),
-              
+
               const Divider(),
-              
+
               // 로그아웃 버튼
               ListTile(
                 leading: const Icon(Icons.logout, color: Colors.red),
@@ -345,4 +353,3 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 }
-

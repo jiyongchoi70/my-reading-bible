@@ -100,6 +100,16 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen>
     with AutomaticKeepAliveClientMixin {
+  static final List<int> _years = List.generate(11, (index) => 2020 + index);
+  static final List<int> _months = List.generate(12, (index) => index + 1);
+  static final List<DropdownMenuItem<int>> _yearItems = _years
+      .map((year) => DropdownMenuItem<int>(value: year, child: Text('$year년')))
+      .toList();
+  static final List<DropdownMenuItem<int>> _monthItems = _months
+      .map(
+        (month) => DropdownMenuItem<int>(value: month, child: Text('$month월')),
+      )
+      .toList();
   bool _notificationsEnabled = false;
   TimeOfDay? _notificationTime; // 알림 시간 저장
   bool _captionsEnabled = false; // 자막 표시 여부
@@ -167,9 +177,15 @@ class _SettingsScreenState extends State<SettingsScreen>
             .getBibleTypesList()
             .timeout(
               const Duration(seconds: 2),
-              onTimeout: () => <Map<String, dynamic>>[],
+              onTimeout: () {
+                print('getBibleTypesList 타임아웃 발생 (사용자 없음)');
+                return <Map<String, dynamic>>[];
+              },
             )
-            .catchError((e) => <Map<String, dynamic>>[]);
+            .catchError((e) {
+              print('getBibleTypesList 에러 (사용자 없음): $e');
+              return <Map<String, dynamic>>[];
+            });
 
         if (mounted) {
           setState(() {
@@ -198,10 +214,13 @@ class _SettingsScreenState extends State<SettingsScreen>
             .timeout(
               const Duration(seconds: 6), // 타임아웃 3초 -> 6초로 증가
               onTimeout: () {
+                print('getBibleTypesList 타임아웃 발생');
                 return <Map<String, dynamic>>[];
               },
             )
             .catchError((e, stackTrace) {
+              print('getBibleTypesList 에러: $e');
+              print('스택 트레이스: $stackTrace');
               return <Map<String, dynamic>>[];
             }),
         _firestoreService
@@ -222,6 +241,25 @@ class _SettingsScreenState extends State<SettingsScreen>
       final bibleTypes = results[0] as List<Map<String, dynamic>>;
       final bibleHistory = results[1] as Map<String, int>;
       final bibleStart = results[2] as Map<String, dynamic>?;
+
+      // 성경 종류 목록이 비어있으면 에러 메시지 출력
+      if (bibleTypes.isEmpty) {
+        print('경고: 성경읽기 분류(bible_type) 데이터를 가져올 수 없습니다.');
+        print('Firestore의 bible_type 컬렉션에 데이터가 있는지 확인해주세요.');
+        // 사용자에게도 알림 표시 (선택사항)
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                '성경읽기 분류를 불러올 수 없습니다. 네트워크 연결을 확인해주세요.',
+                style: TextStyle(color: Colors.white),
+              ),
+              backgroundColor: Colors.orange,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+      }
 
       // bible_type 리스트는 이미 getBibleTypesList에서 정렬됨 (중복 정렬 제거)
 
@@ -337,12 +375,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     int selectedMonth = _startDate.month;
     int selectedDay = _startDate.day;
 
-    // 년도 목록 생성 (2020 ~ 2030)
-    final List<int> years = List.generate(11, (index) => 2020 + index);
-
-    // 월 목록 생성 (1 ~ 12)
-    final List<int> months = List.generate(12, (index) => index + 1);
-
     await showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -377,12 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: DropdownButton<int>(
                             value: selectedYear,
                             isExpanded: true,
-                            items: years.map((year) {
-                              return DropdownMenuItem<int>(
-                                value: year,
-                                child: Text('$year년'),
-                              );
-                            }).toList(),
+                            items: _yearItems,
                             onChanged: (value) {
                               if (value != null) {
                                 setDialogState(() {
@@ -414,12 +441,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: DropdownButton<int>(
                             value: selectedMonth,
                             isExpanded: true,
-                            items: months.map((month) {
-                              return DropdownMenuItem<int>(
-                                value: month,
-                                child: Text('$month월'),
-                              );
-                            }).toList(),
+                            items: _monthItems,
                             onChanged: (value) {
                               if (value != null) {
                                 setDialogState(() {
@@ -526,31 +548,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context); // AutomaticKeepAliveClientMixin을 위해 필요
-
-    // 1독 완료 스낵바 표시 (build에서 처리)
-    /*
-      1독 완료 처리 삭제  (메인에서 Alert 다이얼로그로 처리)
-    if (widget.showCompleteReadingSnackBar == true && !_snackBarShown) {
-      _snackBarShown = true;
-      // 화면이 완전히 빌드된 후 스낵바 표시
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Future.delayed(const Duration(milliseconds: 1000), () {
-          if (mounted && context.mounted) {
-            try {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('1독을 축하드립니다!'),
-                  duration: Duration(seconds: 3),
-                  backgroundColor: Colors.green,
-                ),
-              );
-            } catch (e) {
-            }
-          }
-        });
-      });
-    }
-    */
 
     // 메시지 표시는 didChangeDependencies에서 처리 (화면이 활성화되었을 때만)
 
@@ -692,8 +689,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                 trailing: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Text(
-                    '${_getReadingCount(typeId)}독',
-                    style: const TextStyle(fontSize: 16),
+                    '${_getReadingCount(typeId)}독 완료',
+                    style: const TextStyle(fontSize: 16, color: Colors.red),
                   ),
                 ),
                 contentPadding: const EdgeInsets.only(left: 24, right: 16),
@@ -758,9 +755,11 @@ class _SettingsScreenState extends State<SettingsScreen>
               subtitle: Text(
                 _notificationTime != null
                     ? '${_notificationTime!.hour.toString().padLeft(2, '0')}:${_notificationTime!.minute.toString().padLeft(2, '0')}에 알림'
-                    : '시간 설정 후 알림 받기 가능',
+                    : '시간 설정 후 사용 가능',
               ),
               value: _notificationsEnabled,
+              activeColor: Colors.white,
+              activeTrackColor: Colors.deepPurple,
               onChanged: (value) async {
                 if (value) {
                   // true로 설정할 때 시간 선택 다이얼로그 표시
@@ -798,6 +797,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               title: const Text('자막 표시'),
               subtitle: const Text('유튜브 영상 재생 시 자막을 표시합니다'),
               value: _captionsEnabled,
+              activeColor: Colors.white,
+              activeTrackColor: Colors.deepPurple,
               onChanged: (value) async {
                 setState(() {
                   _captionsEnabled = value;
@@ -806,41 +807,6 @@ class _SettingsScreenState extends State<SettingsScreen>
               },
               secondary: const Icon(Icons.closed_caption),
             ),
-            // 테스트 알림 버튼 (숨김 처리)
-            // if (_notificationsEnabled && _notificationTime != null)
-            //   ListTile(
-            //     leading: const Icon(Icons.notification_important),
-            //     title: const Text('테스트 알림'),
-            //     subtitle: const Text('알림이 제대로 작동하는지 확인합니다'),
-            //     trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            //     onTap: () async {
-            //       try {
-            //         final notificationService = NotificationService();
-            //         await notificationService.initialize();
-            //         await notificationService.showTestNotification();
-            //
-            //         if (mounted) {
-            //           ScaffoldMessenger.of(context).showSnackBar(
-            //             const SnackBar(
-            //               content: Text('테스트 알림이 표시되었습니다.'),
-            //               duration: Duration(seconds: 2),
-            //               backgroundColor: Colors.green,
-            //             ),
-            //           );
-            //         }
-            //       } catch (e) {
-            //         if (mounted) {
-            //           ScaffoldMessenger.of(context).showSnackBar(
-            //             SnackBar(
-            //               content: Text('테스트 알림 오류: $e'),
-            //               duration: const Duration(seconds: 2),
-            //               backgroundColor: Colors.red,
-            //             ),
-            //           );
-            //         }
-            //       }
-            //     },
-            //   ),
           ],
         ),
       ),
@@ -881,8 +847,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (user == null || user.uid.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('로그인이 필요합니다.'),
-            duration: Duration(seconds: 2),
+            content: Text('로그인이 필요합니다.', style: TextStyle(color: Colors.white)),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
           ),
         );
         return;
@@ -895,8 +862,12 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (_selectedTypeId == null || _selectedTypeId!.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('성경 읽기 분류를 선택해주세요.'),
-            duration: Duration(seconds: 2),
+            content: Text(
+              '성경 읽기 분류를 선택해주세요.',
+              style: TextStyle(color: Colors.white),
+            ),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
           ),
         );
         return;
@@ -938,10 +909,42 @@ class _SettingsScreenState extends State<SettingsScreen>
 
       onProgress(1.0, '완료!');
 
+      // 전역 캐시 업데이트 'Y'로 설정하여  성경방 화면에서 방장(팀장), 방원(팀원) 등록이 가능하도록 변경함
+      FirestoreService.setBibleStartCache('Y');
+
+      // bible_type 컬렉션에서 total_days 조회하여 전역변수에 저장
+      if (_selectedTypeId != null && _selectedTypeId!.isNotEmpty) {
+        try {
+          final bibleTypeDocs = await _firestoreService
+              .getBibleTypeByTypeId(_selectedTypeId!)
+              .timeout(
+                const Duration(seconds: 3),
+                onTimeout: () => <Map<String, dynamic>>[],
+              )
+              .catchError((e) => <Map<String, dynamic>>[]);
+
+          if (bibleTypeDocs.isNotEmpty) {
+            final bibleType = bibleTypeDocs.first;
+            final totalDays = bibleType['total_days'];
+            if (totalDays != null) {
+              final totalDaysInt = totalDays is int
+                  ? totalDays
+                  : int.tryParse(totalDays.toString());
+              if (totalDaysInt != null) {
+                FirestoreService.setTotalDays(totalDaysInt);
+              }
+            }
+          }
+        } catch (e) {
+          // 에러 발생 시 무시
+        }
+      }
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('설정이 저장되었습니다.'),
+          content: Text('설정이 저장되었습니다.', style: TextStyle(color: Colors.white)),
+          backgroundColor: Colors.green,
           duration: Duration(seconds: 2),
         ),
       );
@@ -992,6 +995,23 @@ class _SettingsScreenState extends State<SettingsScreen>
       await notificationService.initialize();
       final fcmToken = await notificationService.getFCMToken();
 
+      // FCM 토큰이 없으면 에러 표시
+      if (fcmToken == null || fcmToken.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'FCM 토큰을 가져올 수 없습니다. 알림 권한을 확인해주세요.',
+                style: TextStyle(color: Colors.white),
+              ),
+              duration: const Duration(seconds: 3),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
       // Firestore에 알림 시간 및 FCM 토큰 저장
       try {
         await _firestoreService
@@ -1010,34 +1030,46 @@ class _SettingsScreenState extends State<SettingsScreen>
                 );
               },
             );
+
+        if (mounted) {
+          await Future.delayed(const Duration(milliseconds: 100));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '알림이 ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}에 설정되었습니다.',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                duration: const Duration(seconds: 2),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
+        }
       } catch (e) {
-        // Firestore 저장 실패해도 로컬 알림은 스케줄링
-      }
-
-      // 로컬 알림 스케줄링
-      await _scheduleDailyNotification(time);
-
-      // 스낵바 표시를 위해 다음 프레임까지 대기
-      if (mounted) {
-        await Future.delayed(const Duration(milliseconds: 100));
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                '알림이 ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}에 설정되었습니다.',
+                '알림 설정 저장 실패: $e',
+                style: const TextStyle(color: Colors.white),
               ),
-              duration: const Duration(seconds: 3),
-              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 5),
+              backgroundColor: Colors.red,
             ),
           );
         }
+        return;
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('알림 설정 오류: $e'),
-            duration: const Duration(seconds: 2),
+            content: Text(
+              '알림 설정 오류: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
+            duration: const Duration(seconds: 3),
             backgroundColor: Colors.red,
           ),
         );
@@ -1053,53 +1085,24 @@ class _SettingsScreenState extends State<SettingsScreen>
         return;
       }
 
-      // Firestore에서 알림 시간 삭제
+      // Firestore에서 알림 시간 삭제 (FCM 알림도 자동으로 중단됨)
       await _firestoreService.deleteNotificationTime(userId: user.uid);
-
-      // 로컬 알림 취소
-      await _cancelScheduledNotification();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('알림이 취소되었습니다.'),
-            duration: Duration(seconds: 2),
+            content: Text(
+              '알림이 취소되었습니다.',
+              style: TextStyle(color: Colors.white),
+            ),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
           ),
         );
       }
     } catch (e) {}
   }
 
-  // 매일 알림 스케줄링
-  Future<void> _scheduleDailyNotification(TimeOfDay time) async {
-    try {
-      final notificationService = NotificationService();
-      await notificationService.initialize();
-      await notificationService.scheduleDailyNotification(
-        hour: time.hour,
-        minute: time.minute,
-        message: '성경 읽을 시간입니다. ^^',
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('알림 스케줄링 오류: $e'),
-            duration: const Duration(seconds: 3),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  // 스케줄된 알림 취소
-  Future<void> _cancelScheduledNotification() async {
-    try {
-      final notificationService = NotificationService();
-      await notificationService.cancelScheduledNotification();
-    } catch (e) {
-      // 에러 무시
-    }
-  }
+  // FCM만 사용하므로 로컬 알림 스케줄링 메서드 제거됨
+  // 알림은 Cloud Functions에서 자동으로 전송됨
 }

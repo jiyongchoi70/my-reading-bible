@@ -11,11 +11,7 @@ class WatchScreen extends StatefulWidget {
   final String videoUrl;
   final String title;
 
-  const WatchScreen({
-    super.key,
-    required this.videoUrl,
-    required this.title,
-  });
+  const WatchScreen({super.key, required this.videoUrl, required this.title});
 
   @override
   State<WatchScreen> createState() => _WatchScreenState();
@@ -34,8 +30,8 @@ class _WatchScreenState extends State<WatchScreen> {
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
       overlays: [
-        SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-        SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
+        SystemUiOverlay.top, // 상단 상태 표시줄 (날짜, 배터리 등)
+        SystemUiOverlay.bottom, // 하단 네비게이션 바 (홈 아이콘 등)
       ],
     );
     _initializePlayer();
@@ -50,7 +46,7 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   String? _webVideoId;
-  
+
   Future<void> _initializePlayer() async {
     try {
       final videoId = YoutubePlayer.convertUrlToId(widget.videoUrl);
@@ -91,7 +87,7 @@ class _WatchScreenState extends State<WatchScreen> {
           enableCaption: captionsEnabled,
         ),
       )..addListener(_listener);
-      
+
       // 플레이어가 생성되었으므로 즉시 렌더링하도록 setState 호출
       if (mounted) {
         setState(() {
@@ -104,31 +100,28 @@ class _WatchScreenState extends State<WatchScreen> {
       });
     }
   }
-  
+
   // 웹 환경에서 YouTube iframe 위젯 생성
   Widget _buildWebPlayer() {
     // 웹이 아닌 경우 빈 위젯 반환 (모바일에서는 이 메서드가 호출되지 않음)
     if (!kIsWeb) {
       return const SizedBox.shrink();
     }
-    
+
     if (_webVideoId == null || _webVideoId!.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.white),
       );
     }
-    
+
     // 웹 전용 코드는 별도 파일로 분리 필요
     // 모바일에서는 kIsWeb 체크로 보호되므로 이 부분은 실행되지 않음
-    return const Center(
-      child: Text('웹 플레이어는 웹 빌드에서만 사용 가능합니다.'),
-    );
+    return const Center(child: Text('웹 플레이어는 웹 빌드에서만 사용 가능합니다.'));
   }
-
 
   void _listener() {
     if (!mounted || _controller == null) return;
-    
+
     // 에러 상태 확인
     if (_controller!.value.hasError) {
       if (mounted) {
@@ -138,7 +131,7 @@ class _WatchScreenState extends State<WatchScreen> {
       }
       return;
     }
-    
+
     // 플레이어가 준비되었는지 확인 (isReady 상태 체크)
     if (!_isPlayerReady && _controller!.value.isReady) {
       if (mounted) {
@@ -149,7 +142,7 @@ class _WatchScreenState extends State<WatchScreen> {
       }
       return;
     }
-    
+
     if (_isPlayerReady && !_controller!.value.isFullScreen) {
       if (mounted) {
         setState(() {});
@@ -164,8 +157,8 @@ class _WatchScreenState extends State<WatchScreen> {
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
       overlays: [
-        SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-        SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
+        SystemUiOverlay.top, // 상단 상태 표시줄 (날짜, 배터리 등)
+        SystemUiOverlay.bottom, // 하단 네비게이션 바 (홈 아이콘 등)
       ],
     );
     super.deactivate();
@@ -179,53 +172,34 @@ class _WatchScreenState extends State<WatchScreen> {
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
       overlays: [
-        SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-        SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
+        SystemUiOverlay.top, // 상단 상태 표시줄 (날짜, 배터리 등)
+        SystemUiOverlay.bottom, // 하단 네비게이션 바 (홈 아이콘 등)
       ],
     );
     super.dispose();
   }
 
   int _getCurrentIndex() {
-    // 현재 화면이 보기 화면이므로 인덱스는 항상 1 (보기)
-    // 하지만 보기 탭이 제거되었으므로, 홈과 설정만 있음
-    // 보기 화면에서는 홈을 기본으로 표시
     return 0;
   }
 
   void _onNavigationTap(int index) {
-    // 시스템 UI를 다시 보이도록 복원
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.manual,
-      overlays: [
-        SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-        SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
-      ],
+      overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
     );
-    
+
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+
     if (index == 0) {
-      // 홈 아이콘 클릭: WatchScreen을 닫고 이전 화면(MainNavigationScreen)으로 돌아감
-      // 세로 모드로 고정
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-      ]);
       Navigator.pop(context);
     } else if (index == 1) {
-      // 설정 아이콘 클릭: WatchScreen을 닫고 MainNavigationScreen의 설정 탭으로 바로 이동
-      // 세로 모드로 고정
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-      ]);
-      // WatchScreen을 닫고 MainNavigationScreen까지 모두 제거한 후 설정 탭으로 바로 이동
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const MainNavigationScreen(initialIndex: 1),
-        ),
-        (route) => false, // 모든 이전 라우트 제거
-      );
+      Navigator.pop(context, 1);
+    } else if (index == 2) {
+      Navigator.pop(context, 2);
     }
   }
 
@@ -234,23 +208,21 @@ class _WatchScreenState extends State<WatchScreen> {
     return OrientationBuilder(
       builder: (context, orientation) {
         final isLandscape = orientation == Orientation.landscape;
-        
+
         // 세로 모드일 때 시스템 UI 보이도록 설정, 가로 모드일 때는 숨김
         if (!isLandscape) {
           SystemChrome.setEnabledSystemUIMode(
             SystemUiMode.manual,
             overlays: [
-              SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-              SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
+              SystemUiOverlay.top, // 상단 상태 표시줄 (날짜, 배터리 등)
+              SystemUiOverlay.bottom, // 하단 네비게이션 바 (홈 아이콘 등)
             ],
           );
         } else {
           // 가로 모드일 때는 시스템 UI 숨김 (전체화면 효과)
-          SystemChrome.setEnabledSystemUIMode(
-            SystemUiMode.immersiveSticky,
-          );
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
         }
-        
+
         return Scaffold(
           backgroundColor: Colors.white, // 배경색 명시적으로 설정
           // 가로 모드에서는 AppBar 숨김
@@ -267,8 +239,8 @@ class _WatchScreenState extends State<WatchScreen> {
                       SystemChrome.setEnabledSystemUIMode(
                         SystemUiMode.manual,
                         overlays: [
-                          SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-                          SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
+                          SystemUiOverlay.top, // 상단 상태 표시줄 (날짜, 배터리 등)
+                          SystemUiOverlay.bottom, // 하단 네비게이션 바 (홈 아이콘 등)
                         ],
                       );
                       // 세로 모드로 고정
@@ -287,12 +259,15 @@ class _WatchScreenState extends State<WatchScreen> {
               builder: (context) {
                 const kBottomNavigationBarHeight = 56.0;
                 final mediaQuery = MediaQuery.of(context);
-                
+
                 // 가로 모드일 때만 하단 네비게이션 바 높이 추가
-                final bottomPadding = isLandscape 
-                    ? mediaQuery.padding.bottom + kBottomNavigationBarHeight + mediaQuery.viewInsets.bottom + 100.0
+                final bottomPadding = isLandscape
+                    ? mediaQuery.padding.bottom +
+                          kBottomNavigationBarHeight +
+                          mediaQuery.viewInsets.bottom +
+                          100.0
                     : 80.0; // 세로 모드는 기본 패딩만
-                
+
                 return Column(
                   children: [
                     // 유튜브 플레이어
@@ -310,63 +285,75 @@ class _WatchScreenState extends State<WatchScreen> {
                                             padding: const EdgeInsets.all(16.0),
                                             child: Text(
                                               _errorMessage!,
-                                              style: const TextStyle(color: Colors.white),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                              ),
                                               textAlign: TextAlign.center,
                                             ),
                                           ),
                                         )
                                       : kIsWeb
-                                          ? _buildWebPlayer()
+                                      ? _buildWebPlayer()
                                       : _controller != null
-                                          ? YoutubePlayerBuilder(
-                                              onExitFullScreen: () {
-                                                // 전체화면 종료 시 처리
-                                              },
-                                              player: YoutubePlayer(
-                                                controller: _controller!,
-                                                showVideoProgressIndicator: true,
-                                                progressIndicatorColor: Colors.red,
-                                                progressColors: const ProgressBarColors(
+                                      ? YoutubePlayerBuilder(
+                                          onExitFullScreen: () {
+                                            // 전체화면 종료 시 처리
+                                          },
+                                          player: YoutubePlayer(
+                                            controller: _controller!,
+                                            showVideoProgressIndicator: true,
+                                            progressIndicatorColor: Colors.red,
+                                            progressColors:
+                                                const ProgressBarColors(
                                                   playedColor: Colors.red,
                                                   handleColor: Colors.redAccent,
                                                 ),
-                                                onReady: () {
-                                                  if (mounted) {
-                                                    _timeoutTimer?.cancel();
-                                                    setState(() {
-                                                      _isPlayerReady = true;
-                                                    });
-                                                  }
-                                                },
-                                              ),
-                                              builder: (context, player) {
-                                                return player;
-                                              },
-                                            )
-                                          : const Center(
-                                              child: CircularProgressIndicator(color: Colors.white),
-                                            ),
+                                            onReady: () {
+                                              if (mounted) {
+                                                _timeoutTimer?.cancel();
+                                                setState(() {
+                                                  _isPlayerReady = true;
+                                                });
+                                              }
+                                            },
+                                          ),
+                                          builder: (context, player) {
+                                            return player;
+                                          },
+                                        )
+                                      : const Center(
+                                          child: CircularProgressIndicator(
+                                            color: Colors.white,
+                                          ),
+                                        ),
                                   // 가로 모드에서 뒤로가기 버튼 오버레이
                                   Positioned(
                                     top: 8,
                                     left: 8,
                                     child: SafeArea(
                                       child: IconButton(
-                                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                                        icon: const Icon(
+                                          Icons.arrow_back,
+                                          color: Colors.white,
+                                        ),
                                         onPressed: () {
                                           // 시스템 UI를 다시 보이도록 복원
                                           SystemChrome.setEnabledSystemUIMode(
                                             SystemUiMode.manual,
                                             overlays: [
-                                              SystemUiOverlay.top,    // 상단 상태 표시줄 (날짜, 배터리 등)
-                                              SystemUiOverlay.bottom,  // 하단 네비게이션 바 (홈 아이콘 등)
+                                              SystemUiOverlay
+                                                  .top, // 상단 상태 표시줄 (날짜, 배터리 등)
+                                              SystemUiOverlay
+                                                  .bottom, // 하단 네비게이션 바 (홈 아이콘 등)
                                             ],
                                           );
                                           // 세로 모드로 고정
-                                          SystemChrome.setPreferredOrientations([
-                                            DeviceOrientation.portraitUp,
-                                            DeviceOrientation.portraitDown,
-                                          ]);
+                                          SystemChrome.setPreferredOrientations(
+                                            [
+                                              DeviceOrientation.portraitUp,
+                                              DeviceOrientation.portraitDown,
+                                            ],
+                                          );
                                           Navigator.pop(context);
                                         },
                                       ),
@@ -385,89 +372,102 @@ class _WatchScreenState extends State<WatchScreen> {
                                       padding: const EdgeInsets.all(16.0),
                                       child: Text(
                                         _errorMessage!,
-                                        style: const TextStyle(color: Colors.white),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                        ),
                                         textAlign: TextAlign.center,
                                       ),
                                     ),
                                   )
                                 : kIsWeb
-                                    ? _buildWebPlayer()
+                                ? _buildWebPlayer()
                                 : _controller != null
-                                    ? YoutubePlayerBuilder(
-                                        onExitFullScreen: () {
-                                          // 전체화면 종료 시 처리
-                                        },
-                                        player: YoutubePlayer(
-                                          controller: _controller!,
-                                          showVideoProgressIndicator: true,
-                                          progressIndicatorColor: Colors.red,
-                                          progressColors: const ProgressBarColors(
-                                            playedColor: Colors.red,
-                                            handleColor: Colors.redAccent,
-                                          ),
-                                          onReady: () {
-                                            if (mounted) {
-                                              _timeoutTimer?.cancel();
-                                              setState(() {
-                                                _isPlayerReady = true;
-                                              });
-                                            }
-                                          },
-                                        ),
-                                        builder: (context, player) {
-                                          return player;
-                                        },
-                                      )
-                                    : const Center(
-                                        child: CircularProgressIndicator(color: Colors.white),
+                                ? YoutubePlayerBuilder(
+                                    onExitFullScreen: () {
+                                      // 전체화면 종료 시 처리
+                                    },
+                                    player: YoutubePlayer(
+                                      controller: _controller!,
+                                      showVideoProgressIndicator: true,
+                                      progressIndicatorColor: Colors.red,
+                                      progressColors: const ProgressBarColors(
+                                        playedColor: Colors.red,
+                                        handleColor: Colors.redAccent,
                                       ),
+                                      onReady: () {
+                                        if (mounted) {
+                                          _timeoutTimer?.cancel();
+                                          setState(() {
+                                            _isPlayerReady = true;
+                                          });
+                                        }
+                                      },
+                                    ),
+                                    builder: (context, player) {
+                                      return player;
+                                    },
+                                  )
+                                : const Center(
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                    ),
+                                  ),
                           ),
-                    
+
                     // 비디오 정보 섹션 (가로 모드에서는 숨김)
                     if (!isLandscape)
                       Expanded(
                         child: SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, bottomPadding),
+                          padding: EdgeInsets.fromLTRB(
+                            16.0,
+                            16.0,
+                            16.0,
+                            bottomPadding,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               // 제목 및 정보
                               Text(
                                 widget.title,
-                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-                                  Icon(Icons.visibility, size: 16, color: Colors.grey.shade600),
+                                  Icon(
+                                    Icons.visibility,
+                                    size: 16,
+                                    color: Colors.grey.shade600,
+                                  ),
                                   const SizedBox(width: 4),
                                   Text(
                                     '조회수',
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                          color: Colors.grey.shade600,
-                                        ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.grey.shade600),
                                   ),
                                   const SizedBox(width: 16),
-                                  Icon(Icons.thumb_up, size: 16, color: Colors.grey.shade600),
+                                  Icon(
+                                    Icons.thumb_up,
+                                    size: 16,
+                                    color: Colors.grey.shade600,
+                                  ),
                                   const SizedBox(width: 4),
                                   Text(
                                     '좋아요',
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                          color: Colors.grey.shade600,
-                                        ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.grey.shade600),
                                   ),
                                 ],
                               ),
                               const Divider(height: 32),
-                              
+
                               // 설명 섹션
                               Text(
                                 '설명',
-                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 8),
                               Text(
@@ -491,14 +491,12 @@ class _WatchScreenState extends State<WatchScreen> {
             selectedItemColor: Colors.deepPurple,
             unselectedItemColor: Colors.grey,
             items: const [
+              BottomNavigationBarItem(icon: Icon(Icons.home), label: '홈'),
               BottomNavigationBarItem(
-                icon: Icon(Icons.home),
-                label: '홈',
+                icon: Icon(Icons.menu_book),
+                label: '성경방',
               ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.settings),
-                label: '설정',
-              ),
+              BottomNavigationBarItem(icon: Icon(Icons.settings), label: '설정'),
             ],
           ),
         );
@@ -506,4 +504,3 @@ class _WatchScreenState extends State<WatchScreen> {
     );
   }
 }
-

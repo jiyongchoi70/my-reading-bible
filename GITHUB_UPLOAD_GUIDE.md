@@ -46,7 +46,7 @@ git commit -m "Initial commit: Bible Reading App
 
 ```powershell
 # GitHub 저장소 URL로 변경 (예시)
-git remote add origin https://github.com/사용자명/bible_reading.git
+git remote add origin https://github.com/jiyongchoi70/my-reading-bible.git
 
 # 또는 SSH 사용 시
 git remote add origin git@github.com:사용자명/bible_reading.git

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,6 +11,7 @@ import 'package:firebase_performance/firebase_performance.dart';
 import 'firebase_options.dart';
 import 'screens/main_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/bible_room.dart';
 import 'screens/auth_screen.dart';
 import 'services/auth_service.dart';
 import 'services/firestore_service.dart';
@@ -21,17 +23,9 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
 
-  // 로컬 알림으로 표시 (선택사항)
-  final notificationService = NotificationService();
-  await notificationService.initialize();
-
-  // 백그라운드에서 로컬 알림 표시 (실제 FCM 메시지 내용 사용)
-  if (message.notification != null) {
-    await notificationService.showFCMNotification(
-      title: message.notification!.title ?? '성경 읽기 알림',
-      body: message.notification!.body ?? '성경 읽을 시간입니다. ^^',
-    );
-  }
+  // 백그라운드에서는 FCM이 자동으로 알림을 표시하므로
+  // 로컬 알림을 추가로 표시하지 않음 (중복 방지)
+  // FCM의 notification 필드가 있으면 시스템이 자동으로 알림 표시
 }
 
 // Crashlytics 백그라운드 에러 핸들러 (최상위 함수여야 함)
@@ -183,22 +177,25 @@ Future<void> _initializeAsync() async {
   }
 }
 
-// FCM 설정 함수
 Future<void> _setupFCM() async {
   try {
     final notificationService = NotificationService();
     await notificationService.initialize();
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      // 포그라운드에서 로컬 알림으로 표시
+
+    // 포그라운드에서 FCM 메시지를 받았을 때 로컬 알림으로 표시
+    // Android는 포그라운드에서 FCM이 자동으로 알림을 표시하지 않으므로
+    // 포그라운드에서는 로컬 알림으로 표시해야 함
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
       if (message.notification != null) {
-        notificationService.showFCMNotification(
+        // 포그라운드에서는 로컬 알림으로 표시
+        await notificationService.showFCMNotification(
           title: message.notification!.title ?? '성경 읽기 알림',
           body: message.notification!.body ?? '성경 읽을 시간입니다. ^^',
         );
       }
     });
   } catch (e) {
-    // FCM 설정 실패는 무시 (앱 실행에는 영향 없음)
+    // 에러 무시
   }
 }
 
@@ -211,6 +208,12 @@ class MyApp extends StatelessWidget {
       title: '365일 읽기 플랜',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ko', 'KR'),
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('ko', 'KR'), Locale('en', 'US')],
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
@@ -561,10 +564,12 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   late int _currentIndex;
   late final List<Widget> _screens; // getter 대신 필드로 변경하여 재사용
   final GlobalKey _mainScreenKey = GlobalKey();
+  final GlobalKey _bibleRoomScreenKey = GlobalKey();
   final GlobalKey _settingsScreenKey = GlobalKey();
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
@@ -573,10 +578,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialIndex ?? 0;
     // 화면을 한 번만 생성하여 재사용 (탭 변경 시 재생성 방지)
     _screens = [
       MainScreen(key: _mainScreenKey),
+      BibleRoomScreen(key: _bibleRoomScreenKey),
       SettingsScreen(
         key: _settingsScreenKey,
         showCompleteReadingSnackBar:
@@ -587,15 +594,23 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     // 앱이 열릴 때 알림 배지 제거
     _clearNotificationBadge();
 
-    // 초기 인덱스가 설정 화면(1)이면 체크
-    if (_currentIndex == 1) {
+    // 초기 인덱스가 설정 화면(2)이면 체크
+    if (_currentIndex == 2) {
       _checkBibleStartAndShowMessage();
     }
+  }
 
-    // 홈 화면(0)에서 bible_start 조회하여 메시지 표시
-    if (_currentIndex == 0) {
-      _checkBibleStartForMessage();
-    }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    // FCM만 사용하므로 자정 재스케줄링 불필요
+    // Cloud Functions에서 자동으로 알림을 전송함
   }
 
   // 알림 배지 제거
@@ -605,21 +620,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       await notificationService.clearNotificationBadge();
     } catch (e) {
       // 에러 발생 시 무시
-    }
-  }
-
-  // bible_start 조회하여 메시지 표시 여부 결정
-  Future<void> _checkBibleStartForMessage() async {
-    try {
-      final user = _authService.currentUser;
-      if (user == null) return;
-
-      // bible_start 조회 (타임아웃 10초 - Firestore 네트워크 지연 고려)
-      final bibleStart = await _firestoreService
-          .getBibleStart(userId: user.uid)
-          .timeout(const Duration(seconds: 10), onTimeout: () => null);
-    } catch (e) {
-      // 에러 발생 시 무시 (pass)
     }
   }
 
@@ -635,7 +635,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     // showCompleteReadingSnackBar가 변경되면 SettingsScreen 업데이트
     if (widget.showCompleteReadingSnackBar !=
         oldWidget.showCompleteReadingSnackBar) {
-      _screens[1] = SettingsScreen(
+      _screens[2] = SettingsScreen(
         key: _settingsScreenKey,
         showCompleteReadingSnackBar:
             widget.showCompleteReadingSnackBar ?? false,
@@ -643,10 +643,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
+  void changeTab(int index) {
+    if (mounted) {
+      setState(() {
+        _currentIndex = index;
+      });
+    }
+  }
+
   String get _appBarTitle {
     if (_currentIndex == 0) {
       return '365일 읽기 플랜';
     } else if (_currentIndex == 1) {
+      return '성경방';
+    } else if (_currentIndex == 2) {
       return '설정';
     }
     return '';
@@ -661,6 +671,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         backgroundColor: Colors.deepPurple,
         foregroundColor: Colors.white,
         automaticallyImplyLeading: false,
+        actions: null,
         systemOverlayStyle: const SystemUiOverlayStyle(
           statusBarColor: Colors.deepPurple, // 상태바 색상을 AppBar와 동일하게
           statusBarIconBrightness: Brightness.light, // 아이콘 밝게
@@ -676,21 +687,28 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             _currentIndex = index;
           });
 
-          // 설정 화면으로 이동할 때 bible_start 체크 및 메시지 표시
-          if (index == 1 && previousIndex != 1) {
+          // 설정 화면(2)으로 이동할 때 bible_start 체크 및 메시지 표시
+          if (index == 2 && previousIndex != 2) {
             _checkBibleStartAndShowMessage();
           }
 
           // 설정 화면에서 홈 화면으로 이동할 때 데이터 새로고침
-          if (index == 0 && previousIndex == 1) {
+          if (index == 0 && previousIndex == 2) {
             final mainScreenState = _mainScreenKey.currentState;
             if (mainScreenState != null) {
-              // dynamic으로 접근하여 refresh 메서드 호출
               try {
                 (mainScreenState as dynamic).refresh();
-              } catch (e) {
-                // refresh 메서드가 없으면 무시
-              }
+              } catch (e) {}
+            }
+          }
+
+          // 홈 또는 설정에서 성경방으로 이동할 때 ListView만 새로고침
+          if (index == 1 && (previousIndex == 0 || previousIndex == 2)) {
+            final bibleRoomScreenState = _bibleRoomScreenKey.currentState;
+            if (bibleRoomScreenState != null) {
+              try {
+                (bibleRoomScreenState as dynamic).refreshMembers();
+              } catch (e) {}
             }
           }
         },
@@ -699,6 +717,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         unselectedItemColor: Colors.grey,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: '홈'),
+          BottomNavigationBarItem(icon: Icon(Icons.menu_book), label: '성경방'),
           BottomNavigationBarItem(icon: Icon(Icons.settings), label: '설정'),
         ],
       ),
@@ -707,52 +726,66 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   // 설정 화면으로 이동할 때 bible_start 체크 및 메시지 표시
   Future<void> _checkBibleStartAndShowMessage() async {
-    if (_bibleStartMessageShown) return; // 이미 표시했으면 다시 표시하지 않음
-
     final user = _authService.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      return;
+    }
 
     try {
-      final bibleStart = await _firestoreService.getBibleStart(
-        userId: user.uid,
-      );
-      if (bibleStart == null && mounted) {
-        _bibleStartMessageShown = true;
-        // 화면이 완전히 빌드된 후 팝업 메시지 표시
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && context.mounted) {
-            showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return AlertDialog(
-                  title: const Text('알림'),
-                  content: const Text('성경읽기 시작일에서 시작일을 선택해 주세요.'),
-                  actions: [
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        // 확인 버튼 클릭 시 날짜 선택 다이얼로그 열기
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          final settingsScreenState =
-                              _settingsScreenKey.currentState;
-                          if (settingsScreenState != null) {
-                            try {
-                              (settingsScreenState as dynamic)
-                                  .selectStartDate();
-                            } catch (e) {
-                              // 메서드가 없으면 무시
+      // 전역 캐시 확인
+      final cachedBibleStartValue = FirestoreService.bibleStartCache;
+      Map<String, dynamic>? bibleStart;
+
+      if (cachedBibleStartValue == 'N') {
+        // 캐시에 'N'이면 bible_start가 없음
+        bibleStart = null;
+      } else if (cachedBibleStartValue == 'Y') {
+        // 캐시에 'Y'이면 bible_start가 있음 (실제 데이터는 필요 없음)
+        bibleStart = <String, dynamic>{};
+      } else {
+        // 캐시가 없으면 조회
+        bibleStart = await _firestoreService.getBibleStart(userId: user.uid);
+      }
+
+      if (bibleStart == null) {
+        _bibleStartMessageShown = false;
+        if (mounted) {
+          // 화면이 완전히 빌드된 후 팝업 메시지 표시
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && context.mounted) {
+              showDialog(
+                context: context,
+                builder: (BuildContext context) {
+                  return AlertDialog(
+                    title: const Text('알림'),
+                    content: const Text('성경읽기 시작일에서 시작일을 선택해 주세요.'),
+                    actions: [
+                      TextButton(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          // 확인 버튼 클릭 시 날짜 선택 다이얼로그 열기
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            final settingsScreenState =
+                                _settingsScreenKey.currentState;
+                            if (settingsScreenState != null) {
+                              try {
+                                (settingsScreenState as dynamic)
+                                    .selectStartDate();
+                              } catch (e) {
+                                // 메서드가 없으면 무시
+                              }
                             }
-                          }
-                        });
-                      },
-                      child: const Text('확인'),
-                    ),
-                  ],
-                );
-              },
-            );
-          }
-        });
+                          });
+                        },
+                        child: const Text('확인'),
+                      ),
+                    ],
+                  );
+                },
+              );
+            }
+          });
+        }
       }
     } catch (e) {
       // 에러 발생 시 무시

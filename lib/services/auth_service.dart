@@ -4,22 +4,24 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  AuthService() {
+    // 한국어로 이메일 템플릿 설정
+    _auth.setLanguageCode('ko');
+  }
+
   // 현재 사용자 가져오기
   User? get currentUser => _auth.currentUser;
 
   // 인증 상태 스트림
   Stream<User?> get authStateChanges => _auth.authStateChanges();
-  
+
   // 사용자 변경 스트림 (더 자주 업데이트됨)
   Stream<User?> get userChanges => _auth.userChanges();
 
   // Firestore에 사용자 정보 저장/업데이트
   Future<void> _saveUserToFirestore(User user) async {
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'email': user.email ?? '',
         'displayName': user.displayName ?? '사용자',
@@ -42,11 +44,11 @@ class AuthService {
         email: email,
         password: password,
       );
-      
+
       // 사용자 정보 reload 및 Firestore 저장
       if (userCredential.user != null) {
         final user = userCredential.user!;
-        
+
         // Firestore에 사용자 정보 저장
         try {
           await _saveUserToFirestore(user);
@@ -54,14 +56,14 @@ class AuthService {
           // Firestore 저장 실패해도 회원가입은 성공으로 처리
           // 보안 규칙 문제일 수 있으므로 에러만 로깅하고 계속 진행
         }
-        
+
         // 사용자 정보 reload (authStateChanges 스트림 업데이트를 위해)
         await user.reload();
-        
+
         // authStateChanges 스트림이 업데이트되도록 약간의 지연
         await Future.delayed(const Duration(milliseconds: 100));
       }
-      
+
       return userCredential;
     } on FirebaseAuthException catch (e) {
       throw Exception(_handleAuthException(e));
@@ -80,12 +82,12 @@ class AuthService {
         email: email,
         password: password,
       );
-      
+
       // Firestore에 사용자 정보 업데이트 (없으면 생성)
       if (userCredential.user != null) {
         await _saveUserToFirestore(userCredential.user!);
       }
-      
+
       return userCredential;
     } on FirebaseAuthException catch (e) {
       throw Exception(_handleAuthException(e));
@@ -100,15 +102,13 @@ class AuthService {
   }
 
   // 비밀번호 변경
-  Future<void> updatePassword({
-    required String newPassword,
-  }) async {
+  Future<void> updatePassword({required String newPassword}) async {
     try {
       final user = _auth.currentUser;
       if (user == null) {
         throw Exception('로그인된 사용자가 없습니다.');
       }
-      
+
       await user.updatePassword(newPassword);
       // 비밀번호 변경 후 재인증이 필요할 수 있으므로 재로그인
       await user.reload();
@@ -134,7 +134,7 @@ class AuthService {
         email: email,
         password: password,
       );
-      
+
       await user.reauthenticateWithCredential(credential);
     } on FirebaseAuthException catch (e) {
       throw Exception(_handleAuthException(e));
@@ -155,10 +155,7 @@ class AuthService {
       }
 
       // 현재 비밀번호로 재인증
-      await reauthenticateWithPassword(
-        email: user.email!,
-        password: password,
-      );
+      await reauthenticateWithPassword(email: user.email!, password: password);
 
       // 이메일 변경
       // ignore: deprecated_member_use
@@ -172,9 +169,7 @@ class AuthService {
   }
 
   // 사용자 이름(Display Name) 변경
-  Future<void> updateDisplayName({
-    required String displayName,
-  }) async {
+  Future<void> updateDisplayName({required String displayName}) async {
     try {
       final user = _auth.currentUser;
       if (user == null) {
@@ -187,10 +182,7 @@ class AuthService {
 
       // Firestore에도 저장 (Firebase Console에서 확인 가능)
       try {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .set({
+        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
           'uid': user.uid,
           'displayName': displayName,
           'email': user.email ?? '',
@@ -209,6 +201,7 @@ class AuthService {
   // 비밀번호 재설정 이메일 전송
   Future<void> sendPasswordResetEmail({required String email}) async {
     try {
+      // 한국어로 이메일 전송 (언어 코드는 생성자에서 설정됨)
       await _auth.sendPasswordResetEmail(email: email);
     } on FirebaseAuthException catch (e) {
       throw Exception(_handleAuthException(e));
@@ -242,4 +235,3 @@ class AuthService {
     }
   }
 }
-

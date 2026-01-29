@@ -1,13 +1,14 @@
 {
-    "name": "bible_reading",
-    "short_name": "bible_reading",
-    "start_url": ".",
+    "name": "365일 읽기 플랜",
+    "short_name": "365일 읽기",
+    "start_url": "/",
     "display": "standalone",
     "background_color": "#7C3AED",
     "theme_color": "#5B21B6",
-    "description": "A new Flutter project.",
+    "description": "365일 읽기 플랜(공동체 성경읽기)",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
+    "scope": "/",
     "icons": [
         {
             "src": "icons/Icon-192.png",

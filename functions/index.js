@@ -47,36 +47,98 @@ exports.sendDailyBibleNotifications = onSchedule(
           return;
         }
 
-        const message = {
-          notification: {
-            title: '성경 읽기 알림',
-            body: '성경을 읽을 시간입니다. ^^',
-          },
-          data: {
-            type: 'daily_bible_reading',
-            timestamp: now.toISOString(),
-          },
-          token: fcmToken,
-          android: {
-            priority: 'high',
+        // 오늘 날짜를 YYYY-MM-DD 형식으로 가져오기
+        const today = koreaTime.toISOString().split('T')[0]; // YYYY-MM-DD
+
+        // 비동기로 성경 제목 가져오기
+        const sendNotificationPromise = (async () => {
+          let notificationBody = '성경 읽을 시간입니다. ^^';
+          
+          try {
+            // bible_reading에서 오늘 날짜와 사용자 ID로 조회
+            const bibleReadingRef = db.collection('bible_reading');
+            const readingQuery = await bibleReadingRef
+              .where('user_id', '==', userId)
+              .where('bible_ymd', '==', today)
+              .limit(1)
+              .get();
+
+            if (!readingQuery.empty) {
+              const readingData = readingQuery.docs[0].data();
+              const bibleId = readingData.bible_id || readingData.BIBLE_ID || readingData.bibleId;
+
+              if (bibleId) {
+                // bible_url에서 bible_id로 제목 조회
+                let title = '';
+                
+                // 먼저 문서 ID로 조회 시도
+                const bibleUrlDoc = await db.collection('bible_url').doc(bibleId).get();
+                
+                if (bibleUrlDoc.exists) {
+                  const urlData = bibleUrlDoc.data();
+                  title = urlData.title || urlData.TITLE || urlData.Title || '';
+                } else {
+                  // 문서 ID로 찾지 못한 경우, 필드로 조회
+                  const urlQuery = await db.collection('bible_url')
+                    .where('bible_id', '==', bibleId)
+                    .limit(1)
+                    .get();
+                  
+                  if (urlQuery.empty) {
+                    // 대소문자 다른 경우 시도
+                    const urlQuery2 = await db.collection('bible_url')
+                      .where('BIBLE_ID', '==', bibleId)
+                      .limit(1)
+                      .get();
+                    
+                    if (!urlQuery2.empty) {
+                      const urlData = urlQuery2.docs[0].data();
+                      title = urlData.title || urlData.TITLE || urlData.Title || '';
+                    }
+                  } else {
+                    const urlData = urlQuery.docs[0].data();
+                    title = urlData.title || urlData.TITLE || urlData.Title || '';
+                  }
+                }
+                
+                if (title) {
+                  notificationBody = `오늘 읽을 말씀은 ${title} 입니다.`;
+                }
+              }
+            }
+          } catch (error) {
+            // 에러 발생 시 기본 메시지 사용
+          }
+
+          const message = {
             notification: {
-              channelId: 'daily_bible_reading',
-              sound: 'default',
-              priority: 'high',
+              title: '성경 읽기 알림',
+              body: notificationBody,
             },
-          },
-          apns: {
-            payload: {
-              aps: {
+            data: {
+              type: 'daily_bible_reading',
+              timestamp: now.toISOString(),
+            },
+            token: fcmToken,
+            android: {
+              priority: 'high',
+              notification: {
+                channelId: 'daily_bible_reading',
                 sound: 'default',
-                badge: 1,
+                priority: 'high',
               },
             },
-          },
-        };
+            apns: {
+              payload: {
+                aps: {
+                  sound: 'default',
+                  badge: 1,
+                },
+              },
+            },
+          };
 
-        promises.push(
-          admin
+          return admin
             .messaging()
             .send(message)
             .then((response) => {
@@ -93,8 +155,10 @@ exports.sendDailyBibleNotifications = onSchedule(
                 });
               }
               throw error;
-            })
-        );
+            });
+        })();
+
+        promises.push(sendNotificationPromise);
       });
 
       const results = await Promise.allSettled(promises);
@@ -154,28 +218,78 @@ exports.testSendNotifications = onRequest(async (req, res) => {
         return;
       }
 
-      const message = {
-        notification: {
-          title: '성경 읽기 알림 (테스트)',
-          body: '성경을 읽을 시간입니다. ^^',
-        },
-        data: {
-          type: 'daily_bible_reading',
-          timestamp: new Date().toISOString(),
-        },
-        token: fcmToken,
-        android: {
-          priority: 'high',
-          notification: {
-            channelId: 'daily_bible_reading',
-            sound: 'default',
-            priority: 'high',
-          },
-        },
-      };
+      // 오늘 날짜를 YYYY-MM-DD 형식으로 가져오기
+      const today = koreaTime.toISOString().split('T')[0]; // YYYY-MM-DD
 
-      promises.push(
-        admin
+      // 비동기로 성경 제목 가져오기
+      const sendNotificationPromise = (async () => {
+        let notificationBody = '성경 읽을 시간입니다. ^^';
+        
+        try {
+          // bible_reading에서 오늘 날짜와 사용자 ID로 조회
+          const bibleReadingRef = db.collection('bible_reading');
+          const readingQuery = await bibleReadingRef
+            .where('user_id', '==', userId)
+            .where('bible_ymd', '==', today)
+            .limit(1)
+            .get();
+
+          if (!readingQuery.empty) {
+            const readingData = readingQuery.docs[0].data();
+            const bibleId = readingData.bible_id || readingData.BIBLE_ID;
+
+            if (bibleId) {
+              // bible_url에서 bible_id로 제목 조회
+              const bibleUrlDoc = await db.collection('bible_url').doc(bibleId).get();
+              
+              if (!bibleUrlDoc.exists) {
+                // 문서 ID로 찾지 못한 경우, 필드로 조회
+                const urlQuery = await db.collection('bible_url')
+                  .where('bible_id', '==', bibleId)
+                  .limit(1)
+                  .get();
+                
+                if (!urlQuery.empty) {
+                  const urlData = urlQuery.docs[0].data();
+                  const title = urlData.title || urlData.TITLE || '';
+                  if (title) {
+                    notificationBody = `오늘 읽을 말씀은 ${title} 입니다.`;
+                  }
+                }
+              } else {
+                const urlData = bibleUrlDoc.data();
+                const title = urlData.title || urlData.TITLE || '';
+                if (title) {
+                  notificationBody = `오늘 읽을 말씀은 ${title} 입니다.`;
+                }
+              }
+            }
+          }
+        } catch (error) {
+          // 에러 발생 시 기본 메시지 사용
+        }
+
+        const message = {
+          notification: {
+            title: '성경 읽기 알림 (테스트)',
+            body: notificationBody,
+          },
+          data: {
+            type: 'daily_bible_reading',
+            timestamp: new Date().toISOString(),
+          },
+          token: fcmToken,
+          android: {
+            priority: 'high',
+            notification: {
+              channelId: 'daily_bible_reading',
+              sound: 'default',
+              priority: 'high',
+            },
+          },
+        };
+
+        return admin
           .messaging()
           .send(message)
           .then((response) => {
@@ -183,8 +297,10 @@ exports.testSendNotifications = onRequest(async (req, res) => {
           })
           .catch((error) => {
             return { userId, success: false, error: error.message };
-          })
-      );
+          });
+      })();
+
+      promises.push(sendNotificationPromise);
     });
 
     const results = await Promise.allSettled(promises);

@@ -6,5 +6,31 @@
       "path": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.17.10-hotspot",
       "default": true
     }
-  ]
+  ],
+  "terminal.integrated.foreground": "#FFFFFF",
+  "terminal.integrated.cursorForeground": "#FFFFFF",
+  "terminal.integrated.selectionBackground": "#FFFFFF40",
+  "terminal.integrated.defaultProfile.windows": "PowerShell",
+  "terminal.integrated.profiles.windows": {
+    "PowerShell": {
+      "source": "PowerShell",
+      "icon": "terminal-powershell",
+      "color": "terminal.ansiBlue"
+    }
+  },
+  "window.restoreWindows": "none",
+  "editor.rulers": [],
+  "editor.folding": false,
+  "editor.showFoldingControls": "never",
+  "[dart]": {
+    "editor.rulers": [],
+    "editor.folding": false,
+    "editor.showFoldingControls": "never"
+  },
+  "[javascript]": {
+    "editor.rulers": []
+  },
+  "[typescript]": {
+    "editor.rulers": []
+  }
 }

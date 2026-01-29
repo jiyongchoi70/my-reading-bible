@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -29,15 +30,17 @@ class _MainScreenState extends State<MainScreen>
   String _recentWatchUrl = '';
   String? _currentBibleUrl;
   String? _currentTypeId; // 현재 선택된 날짜의 type_id
+  String? _currentMeditation; // 현재 선택된 날짜의 한줄묵상
   Set<String> _completedDates =
       {}; // complete_yn = 'Y'인 날짜들 (YYYY-MM-DD 형식) - 현재 월만
   Set<String> _completedDatesCache = {}; // 전체 완료된 날짜 캐시 (메모리)
   String? _lastLoadedMonth; // 마지막으로 로드한 월 (YYYY-MM 형식)
   bool _isInitialized = false; // 초기화 여부 플래그
-  BannerAd? _bannerAd; // 배너 광고
+  BannerAd? _bannerAd;
+  bool _isAdLoaded = false;
 
   @override
-  bool get wantKeepAlive => true; // 상태 유지
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -46,22 +49,45 @@ class _MainScreenState extends State<MainScreen>
       _isInitialized = true;
       _initializeScreen();
     }
-    // 배너 광고 초기화
+    if (!kIsWeb) {
+      _initializeAd();
+    }
+  }
+
+  Future<void> _initializeAd() async {
+    if (kIsWeb) return;
+
+    try {
+      await MobileAds.instance.initialize();
+    } catch (e) {}
+
     _loadBannerAd();
   }
 
-  // 배너 광고 로드
   void _loadBannerAd() {
+    if (kIsWeb) return;
+
+    _bannerAd?.dispose();
     _bannerAd = BannerAd(
       adUnitId: 'ca-app-pub-2130271277831492/4219053741',
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (_) {
-          setState(() {});
+          if (mounted) {
+            setState(() {
+              _isAdLoaded = true;
+            });
+          }
         },
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
+          _bannerAd = null;
+          if (mounted) {
+            setState(() {
+              _isAdLoaded = false;
+            });
+          }
         },
       ),
     );
@@ -222,14 +248,21 @@ class _MainScreenState extends State<MainScreen>
     try {
       final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDay);
 
-      final bibleData = await _firestoreService
-          .getBibleReadingByDate(userId: user.uid, bibleYmd: dateStr)
-          .timeout(
-            const Duration(seconds: 8), // 2초 -> 8초로 증가
-            onTimeout: () {
-              return null;
-            },
-          );
+      // 성경 읽기 데이터와 묵상을 동시에 불러오기
+      final results = await Future.wait([
+        _firestoreService
+            .getBibleReadingByDate(userId: user.uid, bibleYmd: dateStr)
+            .timeout(
+              const Duration(seconds: 8), // 2초 -> 8초로 증가
+              onTimeout: () {
+                return null;
+              },
+            ),
+        _firestoreService.getMeditation(userId: user.uid, bibleYmd: dateStr),
+      ]);
+
+      final bibleData = results[0] as Map<String, dynamic>?;
+      final meditation = results[1] as String?;
 
       if (!mounted) return;
 
@@ -254,6 +287,7 @@ class _MainScreenState extends State<MainScreen>
             _currentBibleUrl = url;
             _currentTypeId = typeId;
             _watchItemStates[title] = isRead;
+            _currentMeditation = meditation;
           });
         }
       } else {
@@ -263,6 +297,7 @@ class _MainScreenState extends State<MainScreen>
             _recentWatchTitle = '';
             _recentWatchUrl = '';
             _currentBibleUrl = null;
+            _currentMeditation = meditation;
           });
         }
       }
@@ -289,7 +324,7 @@ class _MainScreenState extends State<MainScreen>
   // FROM bible_reading br
   // WHERE br.user_id = userId
   //   AND br.complete_yn = 'Y'
-  // p_cnt가 365이면 1독 완료 처리
+  // p_cnt가 totalDays이면 1독 완료 처리
   Future<void> _checkCompleteReading(String userId) async {
     try {
       // complete_yn = 'Y'인 문서 개수 조회
@@ -297,12 +332,13 @@ class _MainScreenState extends State<MainScreen>
         userId: userId,
       );
 
-      // 365가 아니면 pass
-      if (completeCount != 365) {
+      // total_days와 비교하여 완독 여부 확인
+      final totalDays = FirestoreService.totalDays;
+      if (totalDays == null || completeCount != totalDays) {
         return;
       }
 
-      // 365이면 1독 완료 처리
+      // total_days와 일치하면 1독 완료 처리
       if (!mounted) return;
 
       // Alert 다이얼로그 표시
@@ -364,16 +400,20 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
-  // 년/월 선택 다이얼로그
+  static final List<int> _years = List.generate(11, (index) => 2020 + index);
+  static final List<int> _months = List.generate(12, (index) => index + 1);
+  static final List<DropdownMenuItem<int>> _yearItems = _years
+      .map((year) => DropdownMenuItem<int>(value: year, child: Text('$year년')))
+      .toList();
+  static final List<DropdownMenuItem<int>> _monthItems = _months
+      .map(
+        (month) => DropdownMenuItem<int>(value: month, child: Text('$month월')),
+      )
+      .toList();
+
   Future<void> _selectYearMonth() async {
     int selectedYear = _focusedDay.year;
     int selectedMonth = _focusedDay.month;
-
-    // 년도 목록 생성 (2020 ~ 2030)
-    final List<int> years = List.generate(11, (index) => 2020 + index);
-
-    // 월 목록 생성 (1 ~ 12)
-    final List<int> months = List.generate(12, (index) => index + 1);
 
     await showDialog(
       context: context,
@@ -397,12 +437,7 @@ class _MainScreenState extends State<MainScreen>
                           child: DropdownButton<int>(
                             value: selectedYear,
                             isExpanded: true,
-                            items: years.map((year) {
-                              return DropdownMenuItem<int>(
-                                value: year,
-                                child: Text('$year년'),
-                              );
-                            }).toList(),
+                            items: _yearItems,
                             onChanged: (value) {
                               if (value != null) {
                                 setDialogState(() {
@@ -425,12 +460,7 @@ class _MainScreenState extends State<MainScreen>
                           child: DropdownButton<int>(
                             value: selectedMonth,
                             isExpanded: true,
-                            items: months.map((month) {
-                              return DropdownMenuItem<int>(
-                                value: month,
-                                child: Text('$month월'),
-                              );
-                            }).toList(),
+                            items: _monthItems,
                             onChanged: (value) {
                               if (value != null) {
                                 setDialogState(() {
@@ -556,10 +586,19 @@ class _MainScreenState extends State<MainScreen>
                       locale: 'ko_KR',
                       availableCalendarFormats: const {
                         CalendarFormat.month: '월',
-                        CalendarFormat.twoWeeks: '2주',
-                        CalendarFormat.week: '주',
                       },
                       headerVisible: false,
+                      daysOfWeekHeight: 20,
+                      daysOfWeekStyle: const DaysOfWeekStyle(
+                        weekdayStyle: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        weekendStyle: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                       onDaySelected: (selectedDay, focusedDay) async {
                         if (!isSameDay(_selectedDay, selectedDay)) {
                           if (!mounted) return;
@@ -606,13 +645,6 @@ class _MainScreenState extends State<MainScreen>
                           // _isLoading은 변경하지 않음 (깜빡임 방지)
                         }
                       },
-                      onFormatChanged: (format) {
-                        if (_calendarFormat != format) {
-                          setState(() {
-                            _calendarFormat = format;
-                          });
-                        }
-                      },
                       onPageChanged: (focusedDay) {
                         setState(() {
                           _focusedDay = focusedDay;
@@ -638,17 +670,16 @@ class _MainScreenState extends State<MainScreen>
 
                           if (hasCompleted) {
                             return Positioned(
+                              top: 35,
                               bottom: 1,
                               left: 0,
                               right: 0,
                               child: Center(
-                                child: Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.green,
-                                    shape: BoxShape.circle,
-                                  ),
+                                child: Image.asset(
+                                  'assets/celebration_emoji.png', // 이미지 파일 경로
+                                  width: 24,
+                                  height: 24,
+                                  fit: BoxFit.contain,
                                 ),
                               ),
                             );
@@ -661,7 +692,7 @@ class _MainScreenState extends State<MainScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
 
             // 최근 시청 섹션
             Column(
@@ -671,21 +702,60 @@ class _MainScreenState extends State<MainScreen>
                   '오늘 읽을 말씀 (${_selectedDay.month}월 ${_selectedDay.day}일)',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 20,
+                    fontSize: 18,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 // 최근 시청 목록 (화면을 먼저 표시하고 데이터는 백그라운드에서 로드)
                 _buildRecentWatchItem(
                   context,
                   _recentWatchTitle,
                   _recentWatchUrl,
                 ),
+                Row(
+                  children: [
+                    const Text(
+                      '한줄묵상',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton(
+                      icon: const Icon(Icons.edit),
+                      onPressed: () {
+                        _showMeditationDialog(context);
+                      },
+                    ),
+                  ],
+                ),
+                if (_currentMeditation != null &&
+                    _currentMeditation!.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          _currentMeditation!,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            color: Colors.black87,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
 
             // 배너 광고
-            if (_bannerAd != null)
+            if (_bannerAd != null && _isAdLoaded)
               Container(
                 alignment: Alignment.center,
                 width: _bannerAd!.size.width.toDouble(),
@@ -709,7 +779,8 @@ class _MainScreenState extends State<MainScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('영상 URL이 없습니다.'),
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 3),
+          backgroundColor: Colors.red,
         ),
       );
       return;
@@ -731,8 +802,13 @@ class _MainScreenState extends State<MainScreen>
             ),
           )
           .then((result) {
-            // WatchScreen에서 선택한 탭 인덱스를 받아서 처리
-            // 설정 탭으로 이동하는 것은 WatchScreen에서 직접 처리하므로 여기서는 로그만 출력
+            if (result != null && result is int) {
+              final navigationState = navigatorContext
+                  .findAncestorStateOfType<State<MainNavigationScreen>>();
+              if (navigationState != null && navigationState.mounted) {
+                (navigationState as dynamic).changeTab(result);
+              }
+            }
           })
           .catchError((e) {
             if (!mounted) return;
@@ -740,6 +816,7 @@ class _MainScreenState extends State<MainScreen>
               SnackBar(
                 content: Text('화면 이동 중 오류가 발생했습니다: $e'),
                 duration: const Duration(seconds: 3),
+                backgroundColor: Colors.red,
               ),
             );
           });
@@ -749,6 +826,7 @@ class _MainScreenState extends State<MainScreen>
           SnackBar(
             content: Text('화면 이동 중 오류가 발생했습니다: $e'),
             duration: const Duration(seconds: 3),
+            backgroundColor: Colors.red,
           ),
         );
       }
@@ -797,7 +875,7 @@ class _MainScreenState extends State<MainScreen>
           child: InkWell(
             onTap: () =>
                 _navigateToWatchScreen(context, watchUrl, displayTitle),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: const BorderRadius.all(Radius.circular(8)),
             child: Container(
               width: 60,
               height: 60,
@@ -805,7 +883,7 @@ class _MainScreenState extends State<MainScreen>
                 color: canNavigate
                     ? Colors.deepPurple.shade100
                     : Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: const BorderRadius.all(Radius.circular(8)),
               ),
               child: Icon(
                 Icons.play_circle_outline,
@@ -866,7 +944,7 @@ class _MainScreenState extends State<MainScreen>
                 _completedDates.add(dateStr);
                 _completedDatesCache.add(dateStr); // 캐시에도 추가
 
-                // Switch가 true가 될 때 365개 확인 및 1독 완료 처리
+                // Switch가 true가 될 때 totalDays개 확인 및 1독 완료 처리
                 await _checkCompleteReading(user.uid);
               } else {
                 _completedDates.remove(dateStr);
@@ -898,7 +976,10 @@ class _MainScreenState extends State<MainScreen>
                 if (!mounted) return;
                 ScaffoldMessenger.of(scaffoldContext).showSnackBar(
                   SnackBar(
-                    content: Text(errorMessage),
+                    content: Text(
+                      errorMessage,
+                      style: const TextStyle(color: Colors.white),
+                    ),
                     duration: const Duration(seconds: 5),
                     backgroundColor: Colors.red,
                   ),
@@ -908,6 +989,166 @@ class _MainScreenState extends State<MainScreen>
           },
         ),
       ),
+    );
+  }
+
+  // 한줄묵상 다이얼로그 표시
+  Future<void> _showMeditationDialog(BuildContext context) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('로그인이 필요합니다.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    final dateStr = _formatDate(_selectedDay);
+    String? existingMeditation;
+
+    // 기존 묵상 내용 불러오기
+    try {
+      existingMeditation = await _firestoreService.getMeditation(
+        userId: user.uid,
+        bibleYmd: dateStr,
+      );
+    } catch (e) {
+      // 에러 발생 시 무시하고 계속 진행
+    }
+
+    final TextEditingController controller = TextEditingController(
+      text: existingMeditation ?? '',
+    );
+
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext dialogContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(dialogContext).viewInsets.bottom,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  '한줄묵상',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: controller,
+                  maxLines: 4,
+                  minLines: 3,
+                  decoration: const InputDecoration(
+                    hintText: '오늘 읽은 말씀에 대한 묵상을 작성해보세요.',
+                    border: OutlineInputBorder(),
+                  ),
+                  autofocus: true,
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(dialogContext).pop();
+                        },
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(12),
+                            ),
+                          ),
+                        ),
+                        child: const Text('취소'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final meditationText = controller.text.trim();
+                          if (meditationText.isEmpty) {
+                            if (dialogContext.mounted) {
+                              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                const SnackBar(
+                                  content: Text('묵상을 입력해주세요.'),
+                                  backgroundColor: Colors.orange,
+                                ),
+                              );
+                            }
+                            return;
+                          }
+
+                          try {
+                            await _firestoreService.saveMeditation(
+                              userId: user.uid,
+                              bibleYmd: dateStr,
+                              meditationText: meditationText,
+                            );
+
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                              // 저장 후 화면 새로고침
+                              if (mounted) {
+                                setState(() {
+                                  _currentMeditation = meditationText;
+                                });
+                              }
+                              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                const SnackBar(
+                                  content: Text('묵상이 저장되었습니다.'),
+                                  backgroundColor: Colors.green,
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (dialogContext.mounted) {
+                              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                SnackBar(
+                                  content: Text('저장 중 오류가 발생했습니다: $e'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.deepPurple,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(12),
+                            ),
+                          ),
+                        ),
+                        child: const Text('저장'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

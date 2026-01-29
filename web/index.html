@@ -18,19 +18,88 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="365일 읽기 플랜">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="bible_reading">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="365일 읽기 플랜">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>bible_reading</title>
+  <title>365일 읽기 플랜</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      position: fixed;
+      width: 100%;
+      height: 100%;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100%;
+      width: 100%;
+    }
+  </style>
+  <script>
+    (function() {
+      var lastScrollTop = 0;
+      var ticking = false;
+      
+      function hideAddressBar() {
+        if (window.innerHeight < window.outerHeight) {
+          window.scrollTo(0, 1);
+        }
+      }
+      
+      function handleScroll() {
+        if (!ticking) {
+          window.requestAnimationFrame(function() {
+            var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+            if (scrollTop > lastScrollTop) {
+              window.scrollTo(0, 1);
+            }
+            lastScrollTop = scrollTop;
+            ticking = false;
+          });
+          ticking = true;
+        }
+      }
+      
+      window.addEventListener('load', function() {
+        setTimeout(hideAddressBar, 100);
+        setTimeout(hideAddressBar, 500);
+      });
+      
+      window.addEventListener('orientationchange', function() {
+        setTimeout(hideAddressBar, 100);
+      });
+      
+      window.addEventListener('resize', function() {
+        setTimeout(hideAddressBar, 100);
+      });
+      
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        window.addEventListener('scroll', handleScroll);
+        document.addEventListener('touchstart', function() {
+          setTimeout(hideAddressBar, 100);
+        });
+      }
+    })();
+  </script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
